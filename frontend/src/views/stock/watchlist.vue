@@ -16,13 +16,31 @@
             加入自选
           </el-button>
           <el-button :loading="loading" @click="load">刷新行情</el-button>
+          <el-button
+            v-permission="'stock:watch:delete'"
+            type="danger"
+            plain
+            :disabled="!selection.length"
+            :loading="removing"
+            @click="onBatchRemove"
+          >
+            批量移除{{ selection.length ? `（${selection.length}）` : '' }}
+          </el-button>
         </el-form-item>
       </el-form>
       <div class="hint">自选列表按加入顺序展示，行情与评分在每次查询时实时刷新，最多 50 只。</div>
     </el-card>
 
     <el-card shadow="never">
-      <el-table v-loading="loading" :data="rows" border stripe empty-text="还没有自选股，输入股票代码加入">
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        border
+        stripe
+        empty-text="还没有自选股，输入股票代码加入"
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column type="selection" width="48" />
         <el-table-column type="index" label="#" width="56" />
         <el-table-column prop="stock.code" label="代码" width="100" />
         <el-table-column prop="stock.name" label="名称" width="120" />
@@ -93,8 +111,10 @@ import { addWatch, analyzeStock, listWatchlist, removeWatch } from '@/api/stock'
 
 const loading = ref(false)
 const adding = ref(false)
+const removing = ref(false)
 const code = ref('')
 const rows = ref([])
+const selection = ref([])
 
 const diagVisible = ref(false)
 const diagLoading = ref(false)
@@ -166,6 +186,36 @@ async function onDiagnose(row) {
     diagVisible.value = false
   } finally {
     diagLoading.value = false
+  }
+}
+
+function onSelectionChange(rows) {
+  selection.value = rows
+}
+
+async function onBatchRemove() {
+  if (removing.value || !selection.value.length) return
+  const codes = selection.value.map((row) => row.stock.code)
+  const names = selection.value.map((row) => row.stock.name).join('、')
+  try {
+    await ElMessageBox.confirm(`确定把 ${names} 共 ${codes.length} 只股票移出自选吗？`, '批量移除', {
+      type: 'warning'
+    })
+  } catch (e) {
+    return
+  }
+  removing.value = true
+  try {
+    const results = await Promise.allSettled(codes.map((code) => removeWatch(code)))
+    const failed = results.filter((item) => item.status === 'rejected').length
+    if (failed === 0) {
+      ElMessage.success(`已移除 ${codes.length} 只自选股`)
+    } else {
+      ElMessage.warning(`已移除 ${codes.length - failed} 只，${failed} 只移除失败`)
+    }
+    await load()
+  } finally {
+    removing.value = false
   }
 }
 
