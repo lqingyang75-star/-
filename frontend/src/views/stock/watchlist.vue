@@ -92,12 +92,18 @@
               <el-tag :type="ratingType(analysis.rating)">{{ analysis.rating }}</el-tag>
             </el-descriptions-item>
             <el-descriptions-item label="估值评价">{{ analysis.valuation || '—' }}</el-descriptions-item>
+            <el-descriptions-item label="盈利评价">{{ analysis.profitability || '—' }}</el-descriptions-item>
           </el-descriptions>
           <div class="diag-section-title">风险提示</div>
           <ul v-if="analysis.risks && analysis.risks.length" class="diag-list">
             <li v-for="(risk, index) in analysis.risks" :key="index">{{ risk }}</li>
           </ul>
           <el-empty v-else description="暂无风险提示" :image-size="70" />
+          <div class="diag-section-title">操作建议</div>
+          <ul v-if="analysis.suggestions && analysis.suggestions.length" class="diag-list">
+            <li v-for="(suggestion, index) in analysis.suggestions" :key="index">{{ suggestion }}</li>
+          </ul>
+          <el-empty v-else description="暂无操作建议" :image-size="70" />
         </template>
       </div>
     </el-drawer>
