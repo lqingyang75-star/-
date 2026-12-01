@@ -94,7 +94,18 @@
     <el-drawer v-model="diagVisible" :title="diagTitle" size="420px" destroy-on-close>
       <div v-loading="diagLoading" class="diag">
         <template v-if="analysis">
-          <el-descriptions :column="1" border>
+          <el-descriptions :column="2" border class="diag-summary">
+            <el-descriptions-item label="最新价">{{ format(analysis.stock?.price, 2) }}</el-descriptions-item>
+            <el-descriptions-item label="涨跌幅">
+              <span :class="changeClass(analysis.stock?.changePercent)">
+                {{ format(analysis.stock?.changePercent, 2) }}%
+              </span>
+            </el-descriptions-item>
+            <el-descriptions-item label="市盈率">{{ format(analysis.stock?.pe, 2) }}</el-descriptions-item>
+            <el-descriptions-item label="市净率">{{ format(analysis.stock?.pb, 2) }}</el-descriptions-item>
+            <el-descriptions-item label="ROE(%)">{{ format(analysis.stock?.roe, 2) }}</el-descriptions-item>
+          </el-descriptions>
+          <el-descriptions :column="1" border class="diag-summary">
             <el-descriptions-item label="综合评分">{{ format(analysis.score, 2) }}</el-descriptions-item>
             <el-descriptions-item label="评级">
               <el-tag :type="ratingType(analysis.rating)">{{ analysis.rating }}</el-tag>
@@ -289,6 +300,10 @@ onMounted(load)
 
 .diag {
   min-height: 120px;
+}
+
+.diag-summary {
+  margin-bottom: 12px;
 }
 
 .diag-section-title {
