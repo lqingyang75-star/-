@@ -11,6 +11,14 @@
             @keyup.enter="onAdd"
           />
         </el-form-item>
+        <el-form-item label="筛选">
+          <el-input
+            v-model="keyword"
+            placeholder="按代码或名称过滤"
+            clearable
+            style="width: 180px"
+          />
+        </el-form-item>
         <el-form-item>
           <el-button v-permission="'stock:watch:add'" type="primary" :loading="adding" @click="onAdd">
             加入自选
@@ -34,7 +42,7 @@
     <el-card shadow="never">
       <el-table
         v-loading="loading"
-        :data="rows"
+        :data="filteredRows"
         border
         stripe
         empty-text="还没有自选股，输入股票代码加入"
@@ -111,7 +119,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { addWatch, analyzeStock, listWatchlist, removeWatch } from '@/api/stock'
 
@@ -119,8 +127,19 @@ const loading = ref(false)
 const adding = ref(false)
 const removing = ref(false)
 const code = ref('')
+const keyword = ref('')
 const rows = ref([])
 const selection = ref([])
+
+// 按代码或名称过滤，列表最多 50 只，前端过滤即可
+const filteredRows = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return rows.value
+  return rows.value.filter((row) => {
+    const stock = row.stock || {}
+    return String(stock.code || '').includes(kw) || String(stock.name || '').toLowerCase().includes(kw)
+  })
+})
 
 const diagVisible = ref(false)
 const diagLoading = ref(false)
