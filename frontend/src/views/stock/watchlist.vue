@@ -74,9 +74,32 @@
         <el-table-column prop="score" label="综合评分" width="110" sortable>
           <template #default="{ row }">{{ format(row.score, 2) }}</template>
         </el-table-column>
-        <el-table-column prop="reason" label="命中理由" min-width="220" show-overflow-tooltip />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="成本价" width="100">
+          <template #default="{ row }">{{ positionOf(row.stock.code)?.cost ? format(positionOf(row.stock.code).cost, 2) : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="持仓数量" width="100">
+          <template #default="{ row }">{{ positionOf(row.stock.code)?.qty ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column label="浮动盈亏" width="120">
           <template #default="{ row }">
+            <span v-if="profitOf(row) !== null" :class="changeClass(profitOf(row))">
+              {{ profitOf(row) > 0 ? '+' : '' }}{{ format(profitOf(row), 2) }}
+            </span>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="收益率" width="100">
+          <template #default="{ row }">
+            <span v-if="profitRateOf(row) !== null" :class="changeClass(profitRateOf(row))">
+              {{ profitRateOf(row) > 0 ? '+' : '' }}{{ format(profitRateOf(row), 2) }}%
+            </span>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reason" label="命中理由" min-width="220" show-overflow-tooltip />
+        <el-table-column label="操作" width="200" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openPosition(row)">持仓</el-button>
             <el-button link type="primary" @click="onDiagnose(row)">诊断</el-button>
             <el-button
               v-permission="'stock:watch:delete'"
@@ -126,11 +149,40 @@
         </template>
       </div>
     </el-drawer>
+
+    <el-dialog v-model="posVisible" :title="posTitle" width="380px">
+      <el-form label-width="80px" @submit.prevent>
+        <el-form-item label="成本价">
+          <el-input-number
+            v-model="posForm.cost"
+            :min="0"
+            :precision="2"
+            :step="0.01"
+            placeholder="买入均价"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="持仓数量">
+          <el-input-number
+            v-model="posForm.qty"
+            :min="0"
+            :step="100"
+            placeholder="持有股数"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="posVisible = false">取消</el-button>
+        <el-button v-if="positionOf(posForm.code)" type="danger" plain @click="clearPosition">清除</el-button>
+        <el-button type="primary" @click="savePosition">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { addWatch, analyzeStock, listWatchlist, removeWatch } from '@/api/stock'
 
@@ -167,6 +219,69 @@ const RATING_TYPES = {
 
 function ratingType(rating) {
   return RATING_TYPES[rating] || 'info'
+}
+
+// ---------- 持仓盈亏（成本价/数量保存在本地） ----------
+const POS_KEY = 'stock_watch_positions'
+
+function loadPositions() {
+  try {
+    return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}
+  } catch (e) {
+    return {}
+  }
+}
+
+const positions = ref(loadPositions())
+const posVisible = ref(false)
+const posForm = reactive({ code: '', name: '', cost: null, qty: null })
+const posTitle = computed(() => `${posForm.name}（${posForm.code}）持仓成本`)
+
+function positionOf(code) {
+  return positions.value[code] || null
+}
+
+function profitOf(row) {
+  const pos = positionOf(row.stock.code)
+  const price = Number(row.stock.price)
+  if (!pos || !(Number(pos.cost) > 0) || !(Number(pos.qty) > 0) || !Number.isFinite(price)) return null
+  return (price - Number(pos.cost)) * Number(pos.qty)
+}
+
+function profitRateOf(row) {
+  const pos = positionOf(row.stock.code)
+  const price = Number(row.stock.price)
+  if (!pos || !(Number(pos.cost) > 0) || !Number.isFinite(price)) return null
+  return ((price - Number(pos.cost)) / Number(pos.cost)) * 100
+}
+
+function openPosition(row) {
+  const pos = positionOf(row.stock.code)
+  posForm.code = row.stock.code
+  posForm.name = row.stock.name
+  posForm.cost = pos ? Number(pos.cost) : null
+  posForm.qty = pos ? Number(pos.qty) : null
+  posVisible.value = true
+}
+
+function savePosition() {
+  const cost = Number(posForm.cost)
+  const qty = Number(posForm.qty)
+  if (!(cost > 0) || !(qty > 0)) {
+    ElMessage.warning('请填写大于 0 的成本价和持仓数量')
+    return
+  }
+  positions.value[posForm.code] = { cost, qty }
+  localStorage.setItem(POS_KEY, JSON.stringify(positions.value))
+  ElMessage.success('持仓成本已保存')
+  posVisible.value = false
+}
+
+function clearPosition() {
+  delete positions.value[posForm.code]
+  localStorage.setItem(POS_KEY, JSON.stringify(positions.value))
+  ElMessage.success('持仓成本已清除')
+  posVisible.value = false
 }
 
 function format(value, digits) {
