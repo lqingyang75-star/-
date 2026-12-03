@@ -39,6 +39,32 @@
       <div class="hint">自选列表按加入顺序展示，行情与评分在每次查询时实时刷新，最多 50 只。</div>
     </el-card>
 
+    <el-card v-if="positionSummary.count" shadow="never" class="pos-summary-card">
+      <el-row :gutter="16">
+        <el-col :span="6">
+          <div class="summary-label">持仓只数</div>
+          <div class="summary-value">{{ positionSummary.count }}</div>
+        </el-col>
+        <el-col :span="6">
+          <div class="summary-label">持仓成本</div>
+          <div class="summary-value">{{ format(positionSummary.cost, 2) }}</div>
+        </el-col>
+        <el-col :span="6">
+          <div class="summary-label">持仓市值</div>
+          <div class="summary-value">{{ format(positionSummary.marketValue, 2) }}</div>
+        </el-col>
+        <el-col :span="6">
+          <div class="summary-label">浮动盈亏 / 收益率</div>
+          <div class="summary-value" :class="changeClass(positionSummary.profit)">
+            {{ positionSummary.profit > 0 ? '+' : '' }}{{ format(positionSummary.profit, 2) }}
+            <span class="summary-rate">
+              {{ positionSummary.rate > 0 ? '+' : '' }}{{ format(positionSummary.rate, 2) }}%
+            </span>
+          </div>
+        </el-col>
+      </el-row>
+    </el-card>
+
     <el-card shadow="never">
       <el-table
         v-loading="loading"
@@ -241,6 +267,24 @@ function positionOf(code) {
   return positions.value[code] || null
 }
 
+// 汇总当前列表中已录入持仓的股票：成本、市值、浮动盈亏与收益率
+const positionSummary = computed(() => {
+  let count = 0
+  let cost = 0
+  let marketValue = 0
+  rows.value.forEach((row) => {
+    const pos = positionOf(row.stock.code)
+    const price = Number(row.stock.price)
+    if (!pos || !(Number(pos.cost) > 0) || !(Number(pos.qty) > 0) || !Number.isFinite(price)) return
+    count += 1
+    cost += Number(pos.cost) * Number(pos.qty)
+    marketValue += price * Number(pos.qty)
+  })
+  const profit = marketValue - cost
+  const rate = cost > 0 ? (profit / cost) * 100 : 0
+  return { count, cost, marketValue, profit, rate }
+})
+
 function profitOf(row) {
   const pos = positionOf(row.stock.code)
   const price = Number(row.stock.price)
@@ -389,6 +433,27 @@ onMounted(load)
 <style scoped>
 .tool-card {
   margin-bottom: 16px;
+}
+
+.pos-summary-card {
+  margin-bottom: 16px;
+}
+
+.summary-label {
+  font-size: 13px;
+  color: #909399;
+}
+
+.summary-value {
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.summary-rate {
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .tool-card :deep(.el-form-item) {
