@@ -40,26 +40,38 @@
     </el-card>
 
     <el-card v-if="positionSummary.count" shadow="never" class="pos-summary-card">
+      <div class="pos-summary-head">
+        <span class="pos-summary-title">持仓汇总</span>
+        <span class="pos-summary-sub">共 {{ positionSummary.count }} 只 · 按当前行情实时计算</span>
+      </div>
       <el-row :gutter="16">
         <el-col :span="6">
-          <div class="summary-label">持仓只数</div>
-          <div class="summary-value">{{ positionSummary.count }}</div>
+          <div class="summary-item">
+            <div class="summary-label">持仓只数</div>
+            <div class="summary-value">{{ positionSummary.count }}</div>
+          </div>
         </el-col>
         <el-col :span="6">
-          <div class="summary-label">持仓成本</div>
-          <div class="summary-value">{{ format(positionSummary.cost, 2) }}</div>
+          <div class="summary-item">
+            <div class="summary-label">持仓成本</div>
+            <div class="summary-value">{{ format(positionSummary.cost, 2) }}</div>
+          </div>
         </el-col>
         <el-col :span="6">
-          <div class="summary-label">持仓市值</div>
-          <div class="summary-value">{{ format(positionSummary.marketValue, 2) }}</div>
+          <div class="summary-item">
+            <div class="summary-label">持仓市值</div>
+            <div class="summary-value">{{ format(positionSummary.marketValue, 2) }}</div>
+          </div>
         </el-col>
         <el-col :span="6">
-          <div class="summary-label">浮动盈亏 / 收益率</div>
-          <div class="summary-value" :class="changeClass(positionSummary.profit)">
-            {{ positionSummary.profit > 0 ? '+' : '' }}{{ format(positionSummary.profit, 2) }}
-            <span class="summary-rate">
-              {{ positionSummary.rate > 0 ? '+' : '' }}{{ format(positionSummary.rate, 2) }}%
-            </span>
+          <div class="summary-item">
+            <div class="summary-label">浮动盈亏</div>
+            <div class="summary-value summary-profit" :class="changeClass(positionSummary.profit)">
+              {{ positionSummary.profit > 0 ? '+' : '' }}{{ format(positionSummary.profit, 2) }}
+              <span class="summary-rate">
+                {{ positionSummary.rate > 0 ? '+' : '' }}{{ format(positionSummary.rate, 2) }}%
+              </span>
+            </div>
           </div>
         </el-col>
       </el-row>
@@ -176,7 +188,11 @@
       </div>
     </el-drawer>
 
-    <el-dialog v-model="posVisible" :title="posTitle" width="380px">
+    <el-dialog v-model="posVisible" :title="posTitle" width="400px" class="pos-dialog">
+      <div class="pos-price-banner">
+        <span class="pos-price-label">当前最新价</span>
+        <span class="pos-price-value">{{ format(posForm.price, 2) }}</span>
+      </div>
       <el-form label-width="80px" @submit.prevent>
         <el-form-item label="成本价">
           <el-input-number
@@ -184,8 +200,9 @@
             :min="0"
             :precision="2"
             :step="0.01"
-            placeholder="买入均价"
-            style="width: 100%"
+            :controls="false"
+            placeholder="默认当前价，可改为买入价"
+            class="pos-input"
           />
         </el-form-item>
         <el-form-item label="持仓数量">
@@ -193,11 +210,13 @@
             v-model="posForm.qty"
             :min="0"
             :step="100"
+            :controls="false"
             placeholder="持有股数"
-            style="width: 100%"
+            class="pos-input"
           />
         </el-form-item>
       </el-form>
+      <div class="pos-tip">成本价默认等于当前价，可手动改为你的实际买入均价</div>
       <template #footer>
         <el-button @click="posVisible = false">取消</el-button>
         <el-button v-if="positionOf(posForm.code)" type="danger" plain @click="clearPosition">清除</el-button>
@@ -260,7 +279,7 @@ function loadPositions() {
 
 const positions = ref(loadPositions())
 const posVisible = ref(false)
-const posForm = reactive({ code: '', name: '', cost: null, qty: null })
+const posForm = reactive({ code: '', name: '', price: null, cost: null, qty: null })
 const posTitle = computed(() => `${posForm.name}（${posForm.code}）持仓成本`)
 
 function positionOf(code) {
@@ -301,9 +320,12 @@ function profitRateOf(row) {
 
 function openPosition(row) {
   const pos = positionOf(row.stock.code)
+  const price = Number(row.stock.price)
   posForm.code = row.stock.code
   posForm.name = row.stock.name
-  posForm.cost = pos ? Number(pos.cost) : null
+  posForm.price = Number.isFinite(price) ? price : null
+  // 未保存过持仓时默认带出当前最新价，可手动改成实际买入价
+  posForm.cost = pos ? Number(pos.cost) : posForm.price
   posForm.qty = pos ? Number(pos.qty) : null
   posVisible.value = true
 }
@@ -435,25 +457,112 @@ onMounted(load)
   margin-bottom: 16px;
 }
 
+/* 持仓汇总 */
 .pos-summary-card {
   margin-bottom: 16px;
+  border: none;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+}
+
+.pos-summary-card :deep(.el-card__body) {
+  padding: 16px 20px;
+}
+
+.pos-summary-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pos-summary-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.pos-summary-sub {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.summary-item {
+  padding-left: 16px;
+  border-left: 1px solid #e2e8f0;
+}
+
+.pos-summary-card :deep(.el-col:first-child .summary-item) {
+  padding-left: 0;
+  border-left: none;
 }
 
 .summary-label {
-  font-size: 13px;
-  color: #909399;
+  font-size: 12px;
+  color: #64748b;
 }
 
 .summary-value {
   margin-top: 6px;
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 700;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-profit {
+  font-size: 22px;
 }
 
 .summary-rate {
   margin-left: 4px;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 持仓弹窗 */
+.pos-price-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+}
+
+.pos-price-label {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.pos-price-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #2563eb;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-input {
+  width: 100%;
+}
+
+.pos-dialog :deep(.el-input__inner) {
+  height: 38px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pos-tip {
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  font-size: 12px;
+  color: #92400e;
+  line-height: 1.6;
 }
 
 .tool-card :deep(.el-form-item) {
