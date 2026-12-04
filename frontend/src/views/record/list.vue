@@ -175,6 +175,14 @@
             <el-button v-permission="'fin:record:delete'" link type="danger" @click="onDelete(row)">删除</el-button>
           </template>
         </el-table-column>
+        <template #append>
+          <div v-if="rows.length" class="table-summary">
+            <span class="muted">本页 {{ rows.length }} 条</span>
+            <span>本页收入 <b class="income">+{{ formatMoney(pageIncome) }}</b></span>
+            <span>本页支出 <b class="expense">-{{ formatMoney(pageExpense) }}</b></span>
+            <span>本页结余 <b :class="pageBalance >= 0 ? 'income' : 'expense'">{{ formatMoney(pageBalance) }}</b></span>
+          </div>
+        </template>
       </el-table>
       <el-pagination
         v-model:current-page="filters.page"
@@ -373,6 +381,15 @@ function formatMoney(value) {
 
 const monthBalance = computed(() => Number(monthStat.income) - Number(monthStat.expense))
 const monthPrevBalance = computed(() => Number(monthStat.prevIncome) - Number(monthStat.prevExpense))
+
+// 当前页合计（与顶部按筛选条件全量统计的卡片互补）
+const pageIncome = computed(() =>
+  rows.value.filter((r) => r.type === 1).reduce((sum, r) => sum + Number(r.amount || 0), 0)
+)
+const pageExpense = computed(() =>
+  rows.value.filter((r) => r.type === 2).reduce((sum, r) => sum + Number(r.amount || 0), 0)
+)
+const pageBalance = computed(() => pageIncome.value - pageExpense.value)
 
 /**
  * 计算环比变化。gainWhenUp：true 表示数值上升是好事（收入、结余），false 表示上升是坏事（支出）。
@@ -699,6 +716,21 @@ onMounted(async () => {
 .pager {
   margin-top: 14px;
   justify-content: flex-end;
+}
+
+.table-summary {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  font-size: 13px;
+  color: #606266;
+}
+
+.table-summary b {
+  font-weight: 600;
 }
 
 .fee {
