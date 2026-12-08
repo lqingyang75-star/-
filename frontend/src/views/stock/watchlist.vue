@@ -84,6 +84,7 @@
         border
         stripe
         empty-text="还没有自选股，输入股票代码加入"
+        :row-class-name="rowClassName"
         @selection-change="onSelectionChange"
       >
         <el-table-column type="selection" width="48" />
@@ -135,9 +136,34 @@
           </template>
         </el-table-column>
         <el-table-column prop="reason" label="命中理由" min-width="220" show-overflow-tooltip />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="目标/止损" width="150">
+          <template #default="{ row }">
+            <div v-if="targetOf(row.stock.code)" class="target-cell">
+              <div class="target-line">
+                <span class="target-label hit">目标</span>
+                <span>{{ targetOf(row.stock.code).target ? format(targetOf(row.stock.code).target, 2) : '—' }}</span>
+              </div>
+              <div class="target-line">
+                <span class="target-label stop">止损</span>
+                <span>{{ targetOf(row.stock.code).stop ? format(targetOf(row.stock.code).stop, 2) : '—' }}</span>
+              </div>
+              <el-tag
+                v-if="alertStatus(row)"
+                :type="alertStatus(row).type === 'target' ? 'success' : 'danger'"
+                size="small"
+                effect="dark"
+                class="target-tag"
+              >
+                {{ alertStatus(row).text }}
+              </el-tag>
+            </div>
+            <span v-else class="target-empty">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openPosition(row)">持仓</el-button>
+            <el-button link type="primary" @click="openTarget(row)">提醒</el-button>
             <el-button link type="primary" @click="onDiagnose(row)">诊断</el-button>
             <el-button
               v-permission="'stock:watch:delete'"
@@ -221,6 +247,43 @@
         <el-button @click="posVisible = false">取消</el-button>
         <el-button v-if="positionOf(posForm.code)" type="danger" plain @click="clearPosition">清除</el-button>
         <el-button type="primary" @click="savePosition">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="targetVisible" :title="targetTitle" width="400px" class="pos-dialog">
+      <div class="pos-price-banner">
+        <span class="pos-price-label">当前最新价</span>
+        <span class="pos-price-value">{{ format(targetForm.price, 2) }}</span>
+      </div>
+      <el-form label-width="80px" @submit.prevent>
+        <el-form-item label="目标价">
+          <el-input-number
+            v-model="targetForm.target"
+            :min="0"
+            :precision="2"
+            :step="0.01"
+            :controls="false"
+            placeholder="涨到该价提醒"
+            class="pos-input"
+          />
+        </el-form-item>
+        <el-form-item label="止损价">
+          <el-input-number
+            v-model="targetForm.stop"
+            :min="0"
+            :precision="2"
+            :step="0.01"
+            :controls="false"
+            placeholder="跌到该价提醒"
+            class="pos-input"
+          />
+        </el-form-item>
+      </el-form>
+      <div class="pos-tip">现价达到目标价或跌破止损价时，列表会高亮该行并显示「到目标 / 破止损」标记</div>
+      <template #footer>
+        <el-button @click="targetVisible = false">取消</el-button>
+        <el-button v-if="targetOf(targetForm.code)" type="danger" plain @click="clearTarget">清除</el-button>
+        <el-button type="primary" @click="saveTarget">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -348,6 +411,82 @@ function clearPosition() {
   localStorage.setItem(POS_KEY, JSON.stringify(positions.value))
   ElMessage.success('持仓成本已清除')
   posVisible.value = false
+}
+
+// ---------- 目标价 / 止损价提醒（保存在本地） ----------
+const TARGET_KEY = 'stock_watch_targets'
+
+function loadTargets() {
+  try {
+    return JSON.parse(localStorage.getItem(TARGET_KEY) || '{}') || {}
+  } catch (e) {
+    return {}
+  }
+}
+
+const targets = ref(loadTargets())
+const targetVisible = ref(false)
+const targetForm = reactive({ code: '', name: '', price: null, target: null, stop: null })
+const targetTitle = computed(() => `${targetForm.name}（${targetForm.code}）价格提醒`)
+
+function targetOf(code) {
+  return targets.value[code] || null
+}
+
+// 现价触发判断：达标 -> 到目标；跌破 -> 破止损
+function alertStatus(row) {
+  const cfg = targetOf(row.stock.code)
+  const price = Number(row.stock.price)
+  if (!cfg || !Number.isFinite(price)) return null
+  const target = Number(cfg.target)
+  const stop = Number(cfg.stop)
+  if (target > 0 && price >= target) return { type: 'target', text: '到目标' }
+  if (stop > 0 && price <= stop) return { type: 'stop', text: '破止损' }
+  return null
+}
+
+function rowClassName({ row }) {
+  const status = alertStatus(row)
+  if (!status) return ''
+  return status.type === 'target' ? 'row-hit-target' : 'row-hit-stop'
+}
+
+function openTarget(row) {
+  const cfg = targetOf(row.stock.code)
+  const price = Number(row.stock.price)
+  targetForm.code = row.stock.code
+  targetForm.name = row.stock.name
+  targetForm.price = Number.isFinite(price) ? price : null
+  targetForm.target = cfg && Number(cfg.target) > 0 ? Number(cfg.target) : null
+  targetForm.stop = cfg && Number(cfg.stop) > 0 ? Number(cfg.stop) : null
+  targetVisible.value = true
+}
+
+function saveTarget() {
+  const target = Number(targetForm.target)
+  const stop = Number(targetForm.stop)
+  if (!(target > 0) && !(stop > 0)) {
+    ElMessage.warning('请至少填写目标价或止损价')
+    return
+  }
+  if (target > 0 && stop > 0 && stop >= target) {
+    ElMessage.warning('止损价应低于目标价')
+    return
+  }
+  const cfg = {}
+  if (target > 0) cfg.target = target
+  if (stop > 0) cfg.stop = stop
+  targets.value[targetForm.code] = cfg
+  localStorage.setItem(TARGET_KEY, JSON.stringify(targets.value))
+  ElMessage.success('价格提醒已保存')
+  targetVisible.value = false
+}
+
+function clearTarget() {
+  delete targets.value[targetForm.code]
+  localStorage.setItem(TARGET_KEY, JSON.stringify(targets.value))
+  ElMessage.success('价格提醒已清除')
+  targetVisible.value = false
 }
 
 function format(value, digits) {
@@ -563,6 +702,44 @@ onMounted(load)
   font-size: 12px;
   color: #92400e;
   line-height: 1.6;
+}
+
+/* 目标价 / 止损价提醒 */
+.target-cell {
+  line-height: 1.55;
+}
+
+.target-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #606266;
+  font-variant-numeric: tabular-nums;
+}
+
+.target-label.hit {
+  color: #67c23a;
+}
+
+.target-label.stop {
+  color: #f56c6c;
+}
+
+.target-tag {
+  margin-top: 4px;
+}
+
+.target-empty {
+  color: #c0c4cc;
+}
+
+:deep(.el-table__row.row-hit-target > td.el-table__cell) {
+  background: #f0f9eb !important;
+}
+
+:deep(.el-table__row.row-hit-stop > td.el-table__cell) {
+  background: #fef0f0 !important;
 }
 
 .tool-card :deep(.el-form-item) {
