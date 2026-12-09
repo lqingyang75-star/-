@@ -25,8 +25,8 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/api/**")
-                // 登录接口与 H2 控制台不需要 token
-                .excludePathPatterns("/api/auth/login");
+                // 登录接口与验证码、H2 控制台不需要 token
+                .excludePathPatterns("/api/auth/login", "/api/auth/captcha");
     }
 
     @Override

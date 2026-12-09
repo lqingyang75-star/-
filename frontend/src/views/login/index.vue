@@ -18,6 +18,27 @@
             @keyup.enter="onSubmit"
           />
         </el-form-item>
+        <el-form-item prop="captchaCode">
+          <div class="captcha-row">
+            <el-input
+              v-model="form.captchaCode"
+              placeholder="请输入验证码"
+              size="large"
+              maxlength="4"
+              clearable
+              @keyup.enter="onSubmit"
+            />
+            <img
+              v-if="captchaImage"
+              :src="captchaImage"
+              class="captcha-img"
+              title="点击刷新验证码"
+              alt="验证码"
+              @click="loadCaptcha"
+            />
+            <div v-else class="captcha-img captcha-placeholder" @click="loadCaptcha">加载中</div>
+          </div>
+        </el-form-item>
         <el-button type="primary" size="large" class="submit" :loading="loading" @click="onSubmit">
           登 录
         </el-button>
@@ -29,25 +50,48 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
+import { getCaptcha } from '@/api/auth'
 
 const router = useRouter()
 const store = useUserStore()
 const formRef = ref(null)
 const loading = ref(false)
+const captchaId = ref('')
+const captchaImage = ref('')
+const captchaLoading = ref(false)
 
 const form = reactive({
   username: 'admin',
-  password: 'admin123'
+  password: 'admin123',
+  captchaCode: ''
 })
 
 const rules = {
   username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  captchaCode: [{ required: true, message: '请输入验证码', trigger: 'blur' }]
 }
+
+async function loadCaptcha() {
+  if (captchaLoading.value) return
+  captchaLoading.value = true
+  try {
+    const data = await getCaptcha()
+    captchaId.value = data.captchaId
+    captchaImage.value = data.image
+    form.captchaCode = ''
+  } catch (e) {
+    // 错误提示已由 axios 拦截器统一处理
+  } finally {
+    captchaLoading.value = false
+  }
+}
+
+onMounted(loadCaptcha)
 
 async function onSubmit() {
   if (loading.value) return
@@ -55,12 +99,18 @@ async function onSubmit() {
   if (!valid) return
   loading.value = true
   try {
-    await store.login({ username: form.username, password: form.password })
+    await store.login({
+      username: form.username,
+      password: form.password,
+      captchaId: captchaId.value,
+      captchaCode: form.captchaCode
+    })
     ElMessage.success('登录成功')
     // 路由守卫会加载菜单并注册动态路由
     await router.replace('/')
   } catch (e) {
-    // 错误提示已由 axios 拦截器统一处理
+    // 登录失败（含验证码错误）：验证码一次性使用，刷新后重试
+    await loadCaptcha()
   } finally {
     loading.value = false
   }
@@ -97,6 +147,35 @@ h2 {
 
 .submit {
   width: 100%;
+}
+
+.captcha-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.captcha-row :deep(.el-input) {
+  flex: 1;
+}
+
+.captcha-img {
+  width: 120px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid #dcdfe6;
+  cursor: pointer;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.captcha-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #909399;
+  background: #f5f7fa;
 }
 
 .hint {

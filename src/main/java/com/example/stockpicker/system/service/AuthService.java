@@ -27,15 +27,21 @@ public class AuthService implements LoginUserLoader {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
+    private final CaptchaService captchaService;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtils jwtUtils) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                       JwtUtils jwtUtils, CaptchaService captchaService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
+        this.captchaService = captchaService;
     }
 
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest request) {
+        if (!captchaService.verify(request.captchaId(), request.captchaCode())) {
+            throw new BizException(400, "验证码错误或已过期");
+        }
         User user = userRepository.findByUsername(request.username())
                 .orElseThrow(() -> new BizException(401, "账号或密码错误"));
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
