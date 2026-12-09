@@ -22,9 +22,17 @@
     </el-row>
 
     <el-card shadow="never" class="chart-card">
-      <template #header>近 6 个月收支趋势</template>
-      <div ref="trendRef" v-loading="loading" class="chart" />
-      <el-empty v-if="!loading && isEmpty(trendData)" description="暂无收支趋势数据" :image-size="80" />
+      <template #header>
+        <div class="chart-header">
+          <span>近 {{ trendMonths }} 个月收支趋势</span>
+          <el-radio-group v-model="trendMonths" size="small" @change="loadTrend">
+            <el-radio-button :value="6">6 个月</el-radio-button>
+            <el-radio-button :value="12">12 个月</el-radio-button>
+          </el-radio-group>
+        </div>
+      </template>
+      <div ref="trendRef" v-loading="loading || trendLoading" class="chart" />
+      <el-empty v-if="!loading && !trendLoading && isEmpty(trendData)" description="暂无收支趋势数据" :image-size="80" />
     </el-card>
 
     <el-row :gutter="16">
@@ -60,7 +68,10 @@ const pieRef = ref(null)
 const trendData = ref([])
 const weeklyData = ref([])
 const pieData = ref([])
+const trendMonths = ref(6)
+const trendLoading = ref(false)
 let charts = []
+let trendChart = null
 let resizeTimer = null
 
 const menuCount = computed(() => {
@@ -166,22 +177,45 @@ function onResize() {
   }, 200)
 }
 
+// 趋势图复用同一个实例，切换月份时只更新数据，避免重复初始化
+function renderTrend() {
+  if (!trendRef.value) return
+  if (!trendChart) {
+    trendChart = echarts.init(trendRef.value)
+    charts.push(trendChart)
+  }
+  trendChart.setOption(lineOption(trendData.value), true)
+}
+
 async function loadCharts() {
   loading.value = true
   try {
     const [trend, weekly, pie] = await Promise.all([
-      monthlyTrend(6),
+      monthlyTrend(trendMonths.value),
       weeklyBar(),
       categoryPie({})
     ])
     trendData.value = trend || []
     weeklyData.value = weekly || []
     pieData.value = pie || []
-    renderChart(trendRef.value, lineOption(trendData.value))
+    renderTrend()
     renderChart(weeklyRef.value, barOption(weeklyData.value))
     renderChart(pieRef.value, pieOption(pieData.value))
   } finally {
     loading.value = false
+  }
+}
+
+// 切换 6/12 个月：只重新拉取并重绘趋势图
+async function loadTrend() {
+  if (trendLoading.value) return
+  trendLoading.value = true
+  try {
+    const trend = await monthlyTrend(trendMonths.value)
+    trendData.value = trend || []
+    renderTrend()
+  } finally {
+    trendLoading.value = false
   }
 }
 
@@ -195,6 +229,7 @@ onBeforeUnmount(() => {
   if (resizeTimer) clearTimeout(resizeTimer)
   charts.forEach((chart) => chart.dispose())
   charts = []
+  trendChart = null
 })
 </script>
 
@@ -212,6 +247,12 @@ onBeforeUnmount(() => {
 
 .chart-card {
   margin-top: 16px;
+}
+
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .chart {
