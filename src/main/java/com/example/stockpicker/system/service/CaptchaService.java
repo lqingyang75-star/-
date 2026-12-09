@@ -1,5 +1,6 @@
 package com.example.stockpicker.system.service;
 
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -11,39 +12,38 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Base64;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 图形验证码：生成 PNG（Base64）并做一次性校验，默认 2 分钟过期。
- * 验证码保存在内存中，适合单机部署；多实例部署需替换为 Redis 等共享存储。
+ * 图形验证码：生成 PNG（Base64），验证码存 Redis（多实例共享），默认 2 分钟过期、一次性使用。
  */
 @Service
 public class CaptchaService {
 
+    private static final String KEY_PREFIX = "captcha:";
     // 去掉 0/O、1/I 等易混淆字符
     private static final String CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int WIDTH = 120;
     private static final int HEIGHT = 40;
     private static final int LENGTH = 4;
-    private static final long TTL_MILLIS = 2 * 60 * 1000L;
+    private static final Duration TTL = Duration.ofMinutes(2);
 
     private final SecureRandom random = new SecureRandom();
-    private final Map<String, Entry> store = new ConcurrentHashMap<>();
+    private final StringRedisTemplate redis;
+
+    public CaptchaService(StringRedisTemplate redis) {
+        this.redis = redis;
+    }
 
     public record Captcha(String captchaId, String image) {
     }
 
-    private record Entry(String code, long expireAt) {
-    }
-
     public Captcha generate() {
-        cleanExpired();
         String code = randomCode();
         String id = UUID.randomUUID().toString().replace("-", "");
-        store.put(id, new Entry(code, System.currentTimeMillis() + TTL_MILLIS));
+        redis.opsForValue().set(KEY_PREFIX + id, code, TTL);
         return new Captcha(id, "data:image/png;base64," + render(code));
     }
 
@@ -54,16 +54,13 @@ public class CaptchaService {
         if (captchaId == null || input == null) {
             return false;
         }
-        Entry entry = store.remove(captchaId);
-        if (entry == null || entry.expireAt() < System.currentTimeMillis()) {
+        String key = KEY_PREFIX + captchaId;
+        String code = redis.opsForValue().get(key);
+        if (code == null) {
             return false;
         }
-        return entry.code().equalsIgnoreCase(input.trim());
-    }
-
-    private void cleanExpired() {
-        long now = System.currentTimeMillis();
-        store.entrySet().removeIf(e -> e.getValue().expireAt() < now);
+        redis.delete(key);
+        return code.equalsIgnoreCase(input.trim());
     }
 
     private String randomCode() {
