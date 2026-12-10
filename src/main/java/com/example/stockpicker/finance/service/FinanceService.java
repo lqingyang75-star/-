@@ -107,14 +107,29 @@ public class FinanceService {
     public PageResult<RecordVO> pageRecords(Long userId, RecordQuery query) {
         int pageNo = Math.max(query.getPage(), 1);
         int size = Math.min(Math.max(query.getSize(), 1), 100);
-        Pageable pageable = PageRequest.of(pageNo - 1, size,
-                Sort.by(Sort.Direction.DESC, "recordDate").and(Sort.by(Sort.Direction.DESC, "id")));
+        Pageable pageable = PageRequest.of(pageNo - 1, size, buildSort(query));
         Page<FinRecord> page = recordRepository.findAll(buildSpec(userId, query), pageable);
         Map<Long, FinCategory> categories = categoryMap(userId);
         List<RecordVO> items = page.getContent().stream()
                 .map(r -> toVO(r, categories))
                 .toList();
         return PageResult.of(page.getTotalElements(), pageNo, size, items);
+    }
+
+    /**
+     * 列表排序：支持按日期/金额升降序，其它情况默认按日期倒序；始终以 id 倒序兜底保证稳定。
+     */
+    private Sort buildSort(RecordQuery query) {
+        Sort.Direction dir = "asc".equalsIgnoreCase(query.getSortOrder())
+                ? Sort.Direction.ASC : Sort.Direction.DESC;
+        String sortBy = query.getSortBy();
+        if ("amount".equals(sortBy)) {
+            return Sort.by(dir, "amount").and(Sort.by(Sort.Direction.DESC, "id"));
+        }
+        if ("recordDate".equals(sortBy)) {
+            return Sort.by(dir, "recordDate").and(Sort.by(Sort.Direction.DESC, "id"));
+        }
+        return Sort.by(Sort.Direction.DESC, "recordDate").and(Sort.by(Sort.Direction.DESC, "id"));
     }
 
     @Transactional

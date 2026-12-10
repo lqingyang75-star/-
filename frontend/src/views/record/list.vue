@@ -140,9 +140,10 @@
         border
         stripe
         @selection-change="onSelectionChange"
+        @sort-change="onSortChange"
       >
         <el-table-column type="selection" width="48" />
-        <el-table-column prop="recordDate" label="日期" width="110" />
+        <el-table-column prop="recordDate" label="日期" width="110" sortable="custom" />
         <el-table-column label="类型" width="80">
           <template #default="{ row }">
             <el-tag :type="row.type === 1 ? 'success' : 'danger'" size="small">
@@ -151,7 +152,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="categoryName" label="分类" width="110" />
-        <el-table-column label="金额" width="130" align="right">
+        <el-table-column prop="amount" label="金额" width="130" align="right" sortable="custom">
           <template #default="{ row }">
             <span :class="row.type === 1 ? 'income' : 'expense'">
               {{ row.type === 1 ? '+' : '-' }}{{ formatMoney(row.amount) }}
@@ -315,7 +316,9 @@ const filters = reactive({
   dateRange: [],
   keyword: '',
   page: 1,
-  size: 10
+  size: 10,
+  sortBy: '',
+  sortOrder: ''
 })
 
 const form = reactive(newForm())
@@ -439,7 +442,9 @@ function buildQuery() {
     endDate: endDate || undefined,
     keyword: filters.keyword || undefined,
     page: filters.page,
-    size: filters.size
+    size: filters.size,
+    sortBy: filters.sortBy || undefined,
+    sortOrder: filters.sortOrder || undefined
   }
 }
 
@@ -480,6 +485,19 @@ function onReset() {
 }
 
 function onSizeChange() {
+  filters.page = 1
+  loadRecords()
+}
+
+// 表头排序：日期/金额，交由后端排序后重新查询
+function onSortChange({ prop, order }) {
+  if (!order) {
+    filters.sortBy = ''
+    filters.sortOrder = ''
+  } else {
+    filters.sortBy = prop
+    filters.sortOrder = order === 'ascending' ? 'asc' : 'desc'
+  }
   filters.page = 1
   loadRecords()
 }
