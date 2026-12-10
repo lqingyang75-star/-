@@ -92,6 +92,13 @@
             style="width: 240px"
           />
         </el-form-item>
+        <el-form-item label="快捷">
+          <el-button-group>
+            <el-button @click="setQuickRange('month')">本月</el-button>
+            <el-button @click="setQuickRange('lastMonth')">上月</el-button>
+            <el-button @click="setQuickRange('week')">近7天</el-button>
+          </el-button-group>
+        </el-form-item>
         <el-form-item label="关键字">
           <el-input
             v-model="filters.keyword"
@@ -347,6 +354,33 @@ function today() {
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${m}-${day}`
+}
+
+function fmtDate(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+// 快捷日期：本月 / 上月 / 近 7 天，设置后立即查询
+function setQuickRange(type) {
+  const now = new Date()
+  let start
+  let end
+  if (type === 'month') {
+    start = new Date(now.getFullYear(), now.getMonth(), 1)
+    end = now
+  } else if (type === 'lastMonth') {
+    start = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    end = new Date(now.getFullYear(), now.getMonth(), 0)
+  } else {
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)
+    end = now
+  }
+  filters.dateRange = [fmtDate(start), fmtDate(end)]
+  filters.page = 1
+  loadRecords()
+  loadStat()
 }
 
 const rules = {
