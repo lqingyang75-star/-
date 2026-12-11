@@ -177,8 +177,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
+            <el-button v-permission="'fin:record:add'" link type="primary" @click="openCopy(row)">复制</el-button>
             <el-button v-permission="'fin:record:edit'" link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button v-permission="'fin:record:delete'" link type="danger" @click="onDelete(row)">删除</el-button>
           </template>
@@ -583,6 +584,13 @@ function openCreate() {
 
 function openEdit(row) {
   resetForm(row)
+  dialogVisible.value = true
+}
+
+// 复制新增：预填原记录内容，但清空 id，保存时走新增
+function openCopy(row) {
+  resetForm(row)
+  form.id = null
   dialogVisible.value = true
 }
 
