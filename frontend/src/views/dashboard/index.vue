@@ -1,5 +1,44 @@
 <template>
   <div>
+    <el-card shadow="never" class="asset-card">
+      <template #header>
+        <div class="chart-header">
+          <span>资产总览</span>
+          <span class="asset-sub">现金结余 + 持仓市值（按当前行情）</span>
+        </div>
+      </template>
+      <el-row :gutter="16">
+        <el-col :span="6">
+          <div class="asset-item">
+            <div class="asset-label">总资产</div>
+            <div class="asset-value">{{ money(asset.total) }}</div>
+          </div>
+        </el-col>
+        <el-col :span="6">
+          <div class="asset-item">
+            <div class="asset-label">现金结余</div>
+            <div class="asset-value">{{ money(asset.cash) }}</div>
+          </div>
+        </el-col>
+        <el-col :span="6">
+          <div class="asset-item">
+            <div class="asset-label">持仓市值</div>
+            <div class="asset-value">{{ money(asset.marketValue) }}</div>
+          </div>
+        </el-col>
+        <el-col :span="6">
+          <div class="asset-item">
+            <div class="asset-label">持仓浮动盈亏</div>
+            <div class="asset-value" :class="asset.profit >= 0 ? 'up' : 'down'">
+              {{ asset.profit > 0 ? '+' : '' }}{{ money(asset.profit) }}
+            </div>
+          </div>
+        </el-col>
+      </el-row>
+      <div v-if="asset.total > 0" ref="assetPieRef" v-loading="assetLoading" class="chart asset-pie" />
+      <el-empty v-if="!assetLoading && asset.total <= 0" description="暂无资产数据" :image-size="70" />
+    </el-card>
+
     <el-row :gutter="16">
       <el-col :span="8">
         <el-card shadow="never">
@@ -55,10 +94,11 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import * as echarts from 'echarts'
 import { useUserStore } from '@/store/user'
-import { categoryPie, monthlyTrend, weeklyBar } from '@/api/finance'
+import { categoryPie, monthlyTrend, statRecords, weeklyBar } from '@/api/finance'
+import { listWatchlist } from '@/api/stock'
 
 const store = useUserStore()
 const loading = ref(false)
@@ -70,6 +110,9 @@ const weeklyData = ref([])
 const pieData = ref([])
 const trendMonths = ref(6)
 const trendLoading = ref(false)
+const assetPieRef = ref(null)
+const assetLoading = ref(false)
+const asset = reactive({ cash: 0, marketValue: 0, cost: 0, profit: 0, total: 0 })
 let charts = []
 let trendChart = null
 let resizeTimer = null
@@ -219,8 +262,78 @@ async function loadTrend() {
   }
 }
 
+// ---------- 资产总览：现金结余 + 持仓市值 ----------
+const POS_KEY = 'stock_watch_positions'
+
+function money(value) {
+  return Number(value || 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })
+}
+
+function loadPositions() {
+  try {
+    return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}
+  } catch (e) {
+    return {}
+  }
+}
+
+async function loadAsset() {
+  assetLoading.value = true
+  try {
+    const [stat, watchRows] = await Promise.all([
+      statRecords({}),
+      listWatchlist().catch(() => [])
+    ])
+    const positions = loadPositions()
+    let marketValue = 0
+    let cost = 0
+    ;(watchRows || []).forEach((row) => {
+      const pos = positions[row.stock?.code]
+      const price = Number(row.stock?.price)
+      if (!pos || !(Number(pos.cost) > 0) || !(Number(pos.qty) > 0) || !Number.isFinite(price)) return
+      marketValue += price * Number(pos.qty)
+      cost += Number(pos.cost) * Number(pos.qty)
+    })
+    const cash = Number(stat?.balance || 0)
+    asset.cash = cash
+    asset.marketValue = marketValue
+    asset.cost = cost
+    asset.profit = marketValue - cost
+    asset.total = cash + marketValue
+    await nextTick()
+    if (asset.total > 0) renderAssetPie()
+  } finally {
+    assetLoading.value = false
+  }
+}
+
+function renderAssetPie() {
+  if (!assetPieRef.value) return
+  const data = []
+  if (asset.cash > 0) data.push({ name: '现金结余', value: Number(asset.cash.toFixed(2)) })
+  if (asset.marketValue > 0) data.push({ name: '持仓市值', value: Number(asset.marketValue.toFixed(2)) })
+  const chart = echarts.init(assetPieRef.value)
+  chart.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）' },
+    legend: { bottom: 0 },
+    series: [
+      {
+        type: 'pie',
+        radius: ['45%', '65%'],
+        center: ['50%', '45%'],
+        label: { formatter: '{b}\n{d}%' },
+        data
+      }
+    ]
+  })
+  charts.push(chart)
+}
+
 onMounted(async () => {
-  await loadCharts()
+  await Promise.all([loadCharts(), loadAsset()])
   window.addEventListener('resize', onResize)
 })
 
@@ -234,6 +347,53 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.asset-card {
+  margin-bottom: 16px;
+  border: none;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+}
+
+.asset-sub {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.asset-item {
+  padding-left: 16px;
+  border-left: 1px solid #e2e8f0;
+}
+
+.asset-card :deep(.el-col:first-child .asset-item) {
+  padding-left: 0;
+  border-left: none;
+}
+
+.asset-label {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.asset-value {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-value.up {
+  color: #f56c6c;
+}
+
+.asset-value.down {
+  color: #67c23a;
+}
+
+.asset-pie {
+  height: 240px;
+  margin-top: 8px;
+}
+
 .stat-label {
   font-size: 13px;
   color: #909399;
