@@ -17,16 +17,22 @@
     <el-container>
       <el-header class="header">
         <span class="page-title">{{ route.meta.title || '' }}</span>
-        <el-dropdown @command="onCommand">
-          <span class="user">
-            {{ store.userInfo?.realName || store.userInfo?.username || '未登录' }}
-          </span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="logout">退出登录</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <div class="header-actions">
+          <el-button text class="privacy-toggle" @click="store.toggleAmountHidden()">
+            <el-icon><Hide v-if="store.amountHidden" /><View v-else /></el-icon>
+            {{ store.amountHidden ? '显示金额' : '隐藏金额' }}
+          </el-button>
+          <el-dropdown @command="onCommand">
+            <span class="user">
+              {{ store.userInfo?.realName || store.userInfo?.username || '未登录' }}
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
       </el-header>
       <el-main class="main">
         <router-view />
@@ -37,6 +43,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { Hide, View } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import SidebarItem from './SidebarItem.vue'
@@ -94,6 +101,16 @@ function onCommand(command) {
 .page-title {
   font-size: 15px;
   font-weight: 600;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.privacy-toggle {
+  margin: 0;
 }
 
 .user {

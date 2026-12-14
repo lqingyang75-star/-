@@ -7,6 +7,7 @@ export const useUserStore = defineStore('user', {
     userInfo: null,
     menuTree: [],
     routesLoaded: false,
+    amountHidden: localStorage.getItem('amountHidden') === '1',
     // 登录后默认落地的页面，由菜单树第一个可访问菜单决定
     firstPage: ''
   }),
@@ -14,6 +15,10 @@ export const useUserStore = defineStore('user', {
     perms: (state) => state.userInfo?.perms || []
   },
   actions: {
+    toggleAmountHidden() {
+      this.amountHidden = !this.amountHidden
+      localStorage.setItem('amountHidden', this.amountHidden ? '1' : '0')
+    },
     hasPerm(perm) {
       return this.perms.includes(perm)
     },

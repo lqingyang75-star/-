@@ -30,7 +30,7 @@
           <div class="asset-item">
             <div class="asset-label">持仓浮动盈亏</div>
             <div class="asset-value" :class="asset.profit >= 0 ? 'up' : 'down'">
-              {{ asset.profit > 0 ? '+' : '' }}{{ money(asset.profit) }}
+              {{ asset.profit > 0 && !store.amountHidden ? '+' : '' }}{{ money(asset.profit) }}
             </div>
           </div>
         </el-col>
@@ -94,7 +94,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { useUserStore } from '@/store/user'
 import { categoryPie, monthlyTrend, statRecords, weeklyBar } from '@/api/finance'
@@ -136,14 +136,17 @@ function isEmpty(list) {
 }
 
 function moneyAxis() {
-  return { type: 'value', axisLabel: { formatter: (v) => Number(v).toLocaleString('zh-CN') } }
+  return {
+    type: 'value',
+    axisLabel: { show: !store.amountHidden, formatter: (v) => Number(v).toLocaleString('zh-CN') }
+  }
 }
 
 function lineOption(points) {
   return {
     tooltip: {
       trigger: 'axis',
-      valueFormatter: (v) => `${Number(v || 0).toLocaleString('zh-CN')} 元`
+      valueFormatter: (v) => store.amountHidden ? '****' : `${Number(v || 0).toLocaleString('zh-CN')} 元`
     },
     legend: { data: ['收入', '支出'], right: 0 },
     grid: { left: 10, right: 10, bottom: 0, top: 36, containLabel: true },
@@ -174,7 +177,7 @@ function barOption(points) {
   return {
     tooltip: {
       trigger: 'axis',
-      valueFormatter: (v) => `${Number(v || 0).toLocaleString('zh-CN')} 元`
+      valueFormatter: (v) => store.amountHidden ? '****' : `${Number(v || 0).toLocaleString('zh-CN')} 元`
     },
     legend: { data: ['收入', '支出'], right: 0 },
     grid: { left: 10, right: 10, bottom: 0, top: 36, containLabel: true },
@@ -189,7 +192,10 @@ function barOption(points) {
 
 function pieOption(points) {
   return {
-    tooltip: { trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）' },
+    tooltip: {
+      trigger: 'item',
+      formatter: (p) => `${p.name}<br/>${store.amountHidden ? '****' : Number(p.value || 0).toLocaleString('zh-CN')} 元（${p.percent}%）`
+    },
     legend: { bottom: 0, type: 'scroll' },
     series: [
       {
@@ -206,9 +212,9 @@ function pieOption(points) {
 
 function renderChart(container, option) {
   if (!container) return
-  const chart = echarts.init(container)
-  chart.setOption(option)
-  charts.push(chart)
+  const chart = echarts.getInstanceByDom(container) || echarts.init(container)
+  chart.setOption(option, true)
+  if (!charts.includes(chart)) charts.push(chart)
 }
 
 // 窗口连续拖动会高频触发 resize，加 200ms 防抖
@@ -266,6 +272,7 @@ async function loadTrend() {
 const POS_KEY = 'stock_watch_positions'
 
 function money(value) {
+  if (store.amountHidden) return '****'
   return Number(value || 0).toLocaleString('zh-CN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
@@ -315,9 +322,11 @@ function renderAssetPie() {
   const data = []
   if (asset.cash > 0) data.push({ name: '现金结余', value: Number(asset.cash.toFixed(2)) })
   if (asset.marketValue > 0) data.push({ name: '持仓市值', value: Number(asset.marketValue.toFixed(2)) })
-  const chart = echarts.init(assetPieRef.value)
-  chart.setOption({
-    tooltip: { trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）' },
+  renderChart(assetPieRef.value, {
+    tooltip: {
+      trigger: 'item',
+      formatter: (p) => `${p.name}<br/>${store.amountHidden ? '****' : Number(p.value || 0).toLocaleString('zh-CN')} 元（${p.percent}%）`
+    },
     legend: { bottom: 0 },
     series: [
       {
@@ -329,8 +338,15 @@ function renderAssetPie() {
       }
     ]
   })
-  charts.push(chart)
 }
+
+// 隐私切换只重绘已有数据，不重新请求接口
+watch(() => store.amountHidden, () => {
+  renderTrend()
+  renderChart(weeklyRef.value, barOption(weeklyData.value))
+  renderChart(pieRef.value, pieOption(pieData.value))
+  renderAssetPie()
+})
 
 onMounted(async () => {
   await Promise.all([loadCharts(), loadAsset()])

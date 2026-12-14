@@ -170,7 +170,7 @@
           <template #default="{ row }">
             <span v-if="row.tradeSide">
               {{ row.stockCode }} {{ row.tradeSide === 'BUY' ? '买入' : '卖出' }}
-              {{ row.quantity }} 股 @ {{ row.tradePrice }}
+              {{ row.quantity }} 股 @ {{ store.amountHidden ? '****' : row.tradePrice }}
               <span class="fee">费用 {{ formatMoney(feeOf(row)) }}</span>
             </span>
             <span v-else class="muted">—</span>
@@ -279,6 +279,18 @@
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="255" show-word-limit />
+          <div class="common-remarks">
+            <span class="common-remarks-label">常用备注：</span>
+            <el-tag
+              v-for="remark in currentCommonRemarks"
+              :key="remark"
+              class="remark-tag"
+              effect="plain"
+              @click="form.remark = remark"
+            >
+              {{ remark }}
+            </el-tag>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -292,6 +304,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useUserStore } from '@/store/user'
 import {
   batchDeleteRecords,
   createRecord,
@@ -304,6 +317,7 @@ import {
   updateRecord
 } from '@/api/finance'
 
+const store = useUserStore()
 const loading = ref(false)
 const saving = ref(false)
 const exporting = ref(false)
@@ -391,6 +405,11 @@ const rules = {
   recordDate: [{ required: true, message: '请选择日期', trigger: 'change' }]
 }
 
+const commonRemarks = {
+  1: ['工资', '奖金', '兼职收入', '投资收益', '利息收入', '退款', '报销'],
+  2: ['餐饮', '交通出行', '购物', '住房缴费', '医疗健康', '教育培训', '休闲娱乐']
+}
+
 // 交易模式下收支类型由买卖方向决定
 const effectiveType = computed(() => {
   if (form.mode === 'trade') {
@@ -404,15 +423,21 @@ const filterCategories = computed(() =>
 )
 
 const formCategories = computed(() => categories.value.filter((c) => c.type === effectiveType.value))
+const currentCommonRemarks = computed(() => commonRemarks[effectiveType.value] || [])
 
 const previewAmount = computed(() => {
   const turnover = Number(form.tradePrice || 0) * Number(form.quantity || 0)
   const fees = Number(form.commission || 0) + Number(form.stampDuty || 0) + Number(form.transferFee || 0)
   const value = form.tradeSide === 'BUY' ? turnover + fees : turnover - fees
-  return formatMoney(value)
+  return formatNumber(value)
 })
 
 function formatMoney(value) {
+  if (store.amountHidden) return '****'
+  return formatNumber(value)
+}
+
+function formatNumber(value) {
   const num = Number(value || 0)
   return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
@@ -807,6 +832,25 @@ onMounted(async () => {
   margin-left: 8px;
   font-size: 12px;
   color: #909399;
+}
+
+.common-remarks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.common-remarks-label {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #909399;
+}
+
+.remark-tag {
+  cursor: pointer;
 }
 
 .amount-preview {
