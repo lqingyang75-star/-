@@ -35,8 +35,78 @@
           </div>
         </el-col>
       </el-row>
+      <el-row :gutter="16" class="asset-extra-row">
+        <el-col :span="8">
+          <div class="asset-item">
+            <div class="asset-label">持仓只数</div>
+            <div class="asset-value">{{ asset.count }}</div>
+          </div>
+        </el-col>
+        <el-col :span="8">
+          <div class="asset-item">
+            <div class="asset-label">持仓成本</div>
+            <div class="asset-value">{{ money(asset.cost) }}</div>
+          </div>
+        </el-col>
+        <el-col :span="8">
+          <div class="asset-item">
+            <div class="asset-label">收益率</div>
+            <div class="asset-value" :class="asset.rate >= 0 ? 'up' : 'down'">
+              {{ asset.rate > 0 ? '+' : '' }}{{ asset.rate.toFixed(2) }}%
+            </div>
+          </div>
+        </el-col>
+      </el-row>
       <div v-if="asset.total > 0" ref="assetPieRef" v-loading="assetLoading" class="chart asset-pie" />
       <el-empty v-if="!assetLoading && asset.total <= 0" description="暂无资产数据" :image-size="70" />
+    </el-card>
+
+    <el-card shadow="never" class="holdings-card">
+      <template #header>
+        <div class="chart-header">
+          <span>持仓明细</span>
+          <span class="asset-sub">按当前行情计算，点击表头排序</span>
+        </div>
+      </template>
+      <el-table
+        v-loading="assetLoading"
+        :data="holdingRows"
+        border
+        stripe
+        row-key="code"
+        empty-text="暂无持仓明细"
+      >
+        <el-table-column prop="name" label="股票" min-width="150" sortable>
+          <template #default="{ row }">
+            <span>{{ row.name }}</span>
+            <span class="stock-code">{{ row.code }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="quantity" label="数量" width="100" align="right" sortable />
+        <el-table-column prop="costPrice" label="成本价" width="110" align="right" sortable>
+          <template #default="{ row }">{{ money(row.costPrice) }}</template>
+        </el-table-column>
+        <el-table-column prop="currentPrice" label="现价" width="110" align="right" sortable>
+          <template #default="{ row }">{{ money(row.currentPrice) }}</template>
+        </el-table-column>
+        <el-table-column prop="marketValue" label="市值" min-width="120" align="right" sortable>
+          <template #default="{ row }">{{ money(row.marketValue) }}</template>
+        </el-table-column>
+        <el-table-column prop="profit" label="盈亏" min-width="120" align="right" sortable>
+          <template #default="{ row }">
+            <span class="holding-change" :class="changeClass(row.profit)">
+              {{ row.profit > 0 && !store.amountHidden ? '+' : '' }}{{ money(row.profit) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="profitRate" label="收益率" width="110" align="right" sortable>
+          <template #default="{ row }">
+            <span class="holding-change" :class="changeClass(row.profitRate)">
+              {{ row.profitRate > 0 ? '+' : '' }}{{ row.profitRate.toFixed(2) }}%
+            </span>
+          </template>
+        </el-table-column>
+      </el-table>
     </el-card>
 
     <el-row :gutter="16">
@@ -112,7 +182,8 @@ const trendMonths = ref(6)
 const trendLoading = ref(false)
 const assetPieRef = ref(null)
 const assetLoading = ref(false)
-const asset = reactive({ cash: 0, marketValue: 0, cost: 0, profit: 0, total: 0 })
+const holdingRows = ref([])
+const asset = reactive({ cash: 0, marketValue: 0, count: 0, cost: 0, profit: 0, rate: 0, total: 0 })
 let charts = []
 let trendChart = null
 let resizeTimer = null
@@ -279,6 +350,12 @@ function money(value) {
   })
 }
 
+function changeClass(value) {
+  if (value > 0) return 'up'
+  if (value < 0) return 'down'
+  return 'flat'
+}
+
 function loadPositions() {
   try {
     return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}
@@ -295,20 +372,42 @@ async function loadAsset() {
       listWatchlist().catch(() => [])
     ])
     const positions = loadPositions()
+    const nextHoldings = []
+    let count = 0
     let marketValue = 0
     let cost = 0
     ;(watchRows || []).forEach((row) => {
-      const pos = positions[row.stock?.code]
+      const code = row.stock?.code
+      const pos = positions[code]
       const price = Number(row.stock?.price)
       if (!pos || !(Number(pos.cost) > 0) || !(Number(pos.qty) > 0) || !Number.isFinite(price)) return
-      marketValue += price * Number(pos.qty)
-      cost += Number(pos.cost) * Number(pos.qty)
+      const quantity = Number(pos.qty)
+      const costPrice = Number(pos.cost)
+      const holdingMarketValue = price * quantity
+      const holdingCost = costPrice * quantity
+      const profit = holdingMarketValue - holdingCost
+      nextHoldings.push({
+        code,
+        name: row.stock?.name || code,
+        quantity,
+        costPrice,
+        currentPrice: price,
+        marketValue: holdingMarketValue,
+        profit,
+        profitRate: (profit / holdingCost) * 100
+      })
+      count += 1
+      marketValue += holdingMarketValue
+      cost += holdingCost
     })
+    holdingRows.value = nextHoldings
     const cash = Number(stat?.balance || 0)
     asset.cash = cash
     asset.marketValue = marketValue
+    asset.count = count
     asset.cost = cost
     asset.profit = marketValue - cost
+    asset.rate = cost > 0 ? (asset.profit / cost) * 100 : 0
     asset.total = cash + marketValue
     await nextTick()
     if (asset.total > 0) renderAssetPie()
@@ -379,6 +478,10 @@ onBeforeUnmount(() => {
   border-left: 1px solid #e2e8f0;
 }
 
+.asset-extra-row {
+  margin-top: 20px;
+}
+
 .asset-card :deep(.el-col:first-child .asset-item) {
   padding-left: 0;
   border-left: none;
@@ -408,6 +511,32 @@ onBeforeUnmount(() => {
 .asset-pie {
   height: 240px;
   margin-top: 8px;
+}
+
+.holdings-card {
+  margin-bottom: 16px;
+}
+
+.holdings-card :deep(.el-table .cell) {
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-code {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.holding-change.up {
+  color: #f56c6c;
+}
+
+.holding-change.down {
+  color: #67c23a;
+}
+
+.holding-change.flat {
+  color: #606266;
 }
 
 .stat-label {
