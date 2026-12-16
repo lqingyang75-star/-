@@ -61,6 +61,72 @@
       <el-empty v-if="!assetLoading && asset.total <= 0" description="暂无资产数据" :image-size="70" />
     </el-card>
 
+    <el-card shadow="never" class="budget-card">
+      <template #header>
+        <div class="chart-header">
+          <div>
+            <span>月度预算</span>
+            <span class="asset-sub budget-sub">{{ currentMonthLabel }} · 预算仅保存在本机</span>
+          </div>
+          <el-button type="primary" plain size="small" @click="openBudgetDialog">
+            {{ hasBudget ? '调整预算' : '设置预算' }}
+          </el-button>
+        </div>
+      </template>
+      <div v-loading="loading || trendLoading">
+        <el-row :gutter="16">
+          <el-col :span="8">
+            <div class="budget-item">
+              <div class="asset-label">月度预算（元）</div>
+              <div class="asset-value">{{ hasBudget ? money(monthlyBudget) : '--' }}</div>
+            </div>
+          </el-col>
+          <el-col :span="8">
+            <div class="budget-item">
+              <div class="asset-label">本月支出（元）</div>
+              <div class="asset-value">{{ hasMonthData ? money(monthExpense) : '--' }}</div>
+            </div>
+          </el-col>
+          <el-col :span="8">
+            <div class="budget-item">
+              <div class="asset-label">剩余预算（元）</div>
+              <div class="asset-value budget-remaining" :class="{ 'is-over': overBudget }">
+                {{ hasBudget && hasMonthData ? money(remainingBudget) : '--' }}
+              </div>
+            </div>
+          </el-col>
+        </el-row>
+
+        <template v-if="hasBudget && hasMonthData">
+          <div class="budget-progress-head">
+            <span>预算使用进度</span>
+            <span :class="{ 'is-over': overBudget }">{{ budgetUsage }}%</span>
+          </div>
+          <el-progress
+            :percentage="Math.min(budgetUsage, 100)"
+            :status="budgetProgressStatus"
+            :show-text="false"
+          />
+          <el-alert
+            v-if="overBudget"
+            class="budget-alert"
+            title="本月支出已超出预算，请留意后续开销"
+            type="error"
+            show-icon
+            :closable="false"
+          />
+        </template>
+        <div
+          v-if="!loading && !trendLoading && (!hasMonthData || !hasBudget || monthExpense === 0)"
+          class="budget-empty"
+        >
+          <span v-if="!hasMonthData">暂无本月收支数据</span>
+          <span v-else-if="!hasBudget">尚未设置预算，本月支出仍按实际记录统计</span>
+          <span v-else-if="monthExpense === 0">本月暂无支出记录，当前预算全部可用</span>
+        </div>
+      </div>
+    </el-card>
+
     <el-card shadow="never" class="holdings-card">
       <template #header>
         <div class="chart-header">
@@ -160,12 +226,35 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <el-dialog v-model="budgetDialogVisible" title="设置月度预算" width="420px">
+      <el-form label-width="90px" @submit.prevent>
+        <el-form-item label="预算金额">
+          <el-input-number
+            v-model="budgetDraft"
+            :min="0.01"
+            :max="999999999.99"
+            :precision="2"
+            :step="100"
+            controls-position="right"
+            style="width: 220px"
+          />
+          <span class="budget-unit">元</span>
+        </el-form-item>
+      </el-form>
+      <div class="budget-dialog-tip">预算仅保存在当前浏览器，不会上传或修改收支记录。</div>
+      <template #footer>
+        <el-button @click="budgetDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveBudget">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { categoryPie, monthlyTrend, statRecords, weeklyBar } from '@/api/finance'
 import { listWatchlist } from '@/api/stock'
@@ -187,6 +276,62 @@ const asset = reactive({ cash: 0, marketValue: 0, count: 0, cost: 0, profit: 0, 
 let charts = []
 let trendChart = null
 let resizeTimer = null
+
+const BUDGET_KEY = 'stock_dashboard_monthly_budget'
+const monthlyBudget = ref(loadMonthlyBudget())
+const budgetDraft = ref(null)
+const budgetDialogVisible = ref(false)
+
+const currentMonthPoint = computed(() => trendData.value[trendData.value.length - 1] || null)
+const hasMonthData = computed(() => Boolean(currentMonthPoint.value))
+const currentMonthLabel = computed(() => currentMonthPoint.value?.label || '本月')
+const monthExpense = computed(() => Number(currentMonthPoint.value?.expense || 0))
+const hasBudget = computed(() => monthlyBudget.value > 0)
+const remainingBudget = computed(() => monthlyBudget.value - monthExpense.value)
+const overBudget = computed(() => hasBudget.value && remainingBudget.value < 0)
+const budgetUsage = computed(() => {
+  if (!hasBudget.value) return 0
+  return Number(((monthExpense.value / monthlyBudget.value) * 100).toFixed(1))
+})
+const budgetProgressStatus = computed(() => {
+  if (overBudget.value) return 'exception'
+  return budgetUsage.value >= 80 ? 'warning' : 'success'
+})
+
+function loadMonthlyBudget() {
+  try {
+    const value = Number(localStorage.getItem(BUDGET_KEY))
+    return Number.isFinite(value) && value > 0 ? value : 0
+  } catch (e) {
+    return 0
+  }
+}
+
+function openBudgetDialog() {
+  budgetDraft.value = hasBudget.value ? monthlyBudget.value : null
+  budgetDialogVisible.value = true
+}
+
+function saveBudget() {
+  const value = Number(budgetDraft.value)
+  if (!Number.isFinite(value) || value <= 0) {
+    ElMessage.warning('请输入大于 0 的预算金额')
+    return
+  }
+  const normalized = Number(value.toFixed(2))
+  if (normalized < 0.01 || normalized > 999999999.99) {
+    ElMessage.warning('预算金额范围为 0.01 至 999,999,999.99 元')
+    return
+  }
+  try {
+    localStorage.setItem(BUDGET_KEY, String(normalized))
+    monthlyBudget.value = normalized
+    budgetDialogVisible.value = false
+    ElMessage.success('月度预算已保存')
+  } catch (e) {
+    ElMessage.error('预算保存失败，请检查浏览器存储权限')
+  }
+}
 
 const menuCount = computed(() => {
   let count = 0
@@ -511,6 +656,52 @@ onBeforeUnmount(() => {
 .asset-pie {
   height: 240px;
   margin-top: 8px;
+}
+
+.budget-card {
+  margin-bottom: 16px;
+}
+
+.budget-sub {
+  margin-left: 12px;
+}
+
+.budget-item {
+  padding-bottom: 20px;
+}
+
+.budget-remaining.is-over,
+.budget-progress-head .is-over {
+  color: var(--el-color-danger);
+}
+
+.budget-progress-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.budget-alert {
+  margin-top: 16px;
+}
+
+.budget-empty {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.budget-unit {
+  margin-left: 8px;
+  color: var(--el-text-color-regular);
+}
+
+.budget-dialog-tip {
+  margin: -8px 0 0 90px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .holdings-card {
