@@ -1,5 +1,7 @@
 package com.example.stockpicker.system.service;
 
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -15,9 +17,12 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
- * 图形验证码：生成 PNG（Base64），验证码存 Redis（多实例共享），默认 2 分钟过期、一次性使用。
+ * 图形验证码：生成 PNG（Base64），默认 2 分钟过期、一次性使用。
+ * 生产环境使用 Redis 共享，dev 环境使用内存存储，避免额外安装 Redis。
  */
 @Service
 public class CaptchaService {
@@ -32,9 +37,15 @@ public class CaptchaService {
 
     private final SecureRandom random = new SecureRandom();
     private final StringRedisTemplate redis;
+    private final boolean memoryEnabled;
+    private final ConcurrentMap<String, MemoryCaptcha> memoryStore = new ConcurrentHashMap<>();
 
-    public CaptchaService(StringRedisTemplate redis) {
+    public CaptchaService(StringRedisTemplate redis, Environment environment) {
         this.redis = redis;
+        this.memoryEnabled = environment.acceptsProfiles(Profiles.of("dev"));
+    }
+
+    private record MemoryCaptcha(String code, long expiresAt) {
     }
 
     public record Captcha(String captchaId, String image) {
@@ -43,7 +54,11 @@ public class CaptchaService {
     public Captcha generate() {
         String code = randomCode();
         String id = UUID.randomUUID().toString().replace("-", "");
-        redis.opsForValue().set(KEY_PREFIX + id, code, TTL);
+        if (memoryEnabled) {
+            memoryStore.put(KEY_PREFIX + id, new MemoryCaptcha(code, System.currentTimeMillis() + TTL.toMillis()));
+        } else {
+            redis.opsForValue().set(KEY_PREFIX + id, code, TTL);
+        }
         return new Captcha(id, "data:image/png;base64," + render(code));
     }
 
@@ -55,6 +70,12 @@ public class CaptchaService {
             return false;
         }
         String key = KEY_PREFIX + captchaId;
+        if (memoryEnabled) {
+            MemoryCaptcha captcha = memoryStore.remove(key);
+            return captcha != null
+                    && captcha.expiresAt() >= System.currentTimeMillis()
+                    && captcha.code().equalsIgnoreCase(input.trim());
+        }
         String code = redis.opsForValue().get(key);
         if (code == null) {
             return false;
