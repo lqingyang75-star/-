@@ -90,13 +90,26 @@
             start-placeholder="开始日期"
             end-placeholder="结束日期"
             style="width: 240px"
+            @change="activeQuick = ''"
           />
         </el-form-item>
         <el-form-item label="快捷">
           <el-button-group>
-            <el-button @click="setQuickRange('month')">本月</el-button>
-            <el-button @click="setQuickRange('lastMonth')">上月</el-button>
-            <el-button @click="setQuickRange('week')">近7天</el-button>
+            <el-button :type="activeQuick === 'month' ? 'primary' : 'default'" @click="setQuickRange('month')">
+              本月
+            </el-button>
+            <el-button
+              :type="activeQuick === 'lastMonth' ? 'primary' : 'default'"
+              @click="setQuickRange('lastMonth')"
+            >
+              上月
+            </el-button>
+            <el-button :type="activeQuick === 'week' ? 'primary' : 'default'" @click="setQuickRange('week')">
+              近7天
+            </el-button>
+            <el-button :type="activeQuick === 'year' ? 'primary' : 'default'" @click="setQuickRange('year')">
+              本年
+            </el-button>
           </el-button-group>
         </el-form-item>
         <el-form-item label="关键字">
@@ -331,6 +344,7 @@ const selectedIds = ref([])
 const stat = reactive({ totalIncome: 0, totalExpense: 0, balance: 0 })
 const monthStat = reactive({ income: 0, expense: 0, prevIncome: 0, prevExpense: 0 })
 const monthTitle = ref('')
+const activeQuick = ref('')
 
 const filters = reactive({
   type: null,
@@ -377,7 +391,7 @@ function fmtDate(d) {
   return `${d.getFullYear()}-${m}-${day}`
 }
 
-// 快捷日期：本月 / 上月 / 近 7 天，设置后立即查询
+// 快捷日期：本月 / 上月 / 近 7 天 / 本年，设置后立即查询
 function setQuickRange(type) {
   const now = new Date()
   let start
@@ -388,10 +402,14 @@ function setQuickRange(type) {
   } else if (type === 'lastMonth') {
     start = new Date(now.getFullYear(), now.getMonth() - 1, 1)
     end = new Date(now.getFullYear(), now.getMonth(), 0)
+  } else if (type === 'year') {
+    start = new Date(now.getFullYear(), 0, 1)
+    end = now
   } else {
     start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)
     end = now
   }
+  activeQuick.value = type
   filters.dateRange = [fmtDate(start), fmtDate(end)]
   filters.page = 1
   loadRecords()
@@ -540,6 +558,7 @@ function onReset() {
   filters.dateRange = []
   filters.keyword = ''
   filters.page = 1
+  activeQuick.value = ''
   loadRecords()
   loadStat()
 }
