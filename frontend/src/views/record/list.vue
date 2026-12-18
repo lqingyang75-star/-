@@ -295,14 +295,17 @@
           <div class="common-remarks">
             <span class="common-remarks-label">常用备注：</span>
             <el-tag
-              v-for="remark in currentCommonRemarks"
-              :key="remark"
+              v-for="item in currentCommonRemarks"
+              :key="item.text"
               class="remark-tag"
               effect="plain"
-              @click="form.remark = remark"
+              :closable="item.custom"
+              @click="form.remark = item.text"
+              @close="removeCustomRemark(item.text)"
             >
-              {{ remark }}
+              {{ item.text }}
             </el-tag>
+            <el-button link type="primary" size="small" @click="addCustomRemark">＋ 添加常用</el-button>
           </div>
         </el-form-item>
       </el-form>
@@ -344,18 +347,61 @@ const selectedIds = ref([])
 const stat = reactive({ totalIncome: 0, totalExpense: 0, balance: 0 })
 const monthStat = reactive({ income: 0, expense: 0, prevIncome: 0, prevExpense: 0 })
 const monthTitle = ref('')
-const activeQuick = ref('')
+
+const FILTER_KEY = 'stock_record_filters'
+const savedFilters = loadSavedFilters()
+const activeQuick = ref(savedFilters?.activeQuick || '')
 
 const filters = reactive({
-  type: null,
-  categoryId: null,
-  dateRange: [],
-  keyword: '',
+  type: savedFilters?.type ?? null,
+  categoryId: savedFilters?.categoryId ?? null,
+  dateRange: savedFilters?.dateRange || [],
+  keyword: savedFilters?.keyword || '',
   page: 1,
-  size: 10,
-  sortBy: '',
-  sortOrder: ''
+  size: savedFilters?.size || 10,
+  sortBy: savedFilters?.sortBy || '',
+  sortOrder: savedFilters?.sortOrder || ''
 })
+
+// 读取上次筛选条件，字段做类型校验，异常时回退默认值
+function loadSavedFilters() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FILTER_KEY) || 'null')
+    if (!raw || typeof raw !== 'object') return null
+    return {
+      type: raw.type === 1 || raw.type === 2 ? raw.type : null,
+      categoryId: typeof raw.categoryId === 'number' ? raw.categoryId : null,
+      dateRange: Array.isArray(raw.dateRange) && raw.dateRange.length === 2 ? raw.dateRange : [],
+      keyword: typeof raw.keyword === 'string' ? raw.keyword : '',
+      size: [10, 20, 50].includes(raw.size) ? raw.size : 10,
+      sortBy: typeof raw.sortBy === 'string' ? raw.sortBy : '',
+      sortOrder: raw.sortOrder === 'asc' || raw.sortOrder === 'desc' ? raw.sortOrder : '',
+      activeQuick: typeof raw.activeQuick === 'string' ? raw.activeQuick : ''
+    }
+  } catch (e) {
+    return null
+  }
+}
+
+function saveFilters() {
+  try {
+    localStorage.setItem(
+      FILTER_KEY,
+      JSON.stringify({
+        type: filters.type,
+        categoryId: filters.categoryId,
+        dateRange: filters.dateRange,
+        keyword: filters.keyword,
+        size: filters.size,
+        sortBy: filters.sortBy,
+        sortOrder: filters.sortOrder,
+        activeQuick: activeQuick.value
+      })
+    )
+  } catch (e) {
+    // 存储失败不影响正常查询
+  }
+}
 
 const form = reactive(newForm())
 
@@ -412,6 +458,7 @@ function setQuickRange(type) {
   activeQuick.value = type
   filters.dateRange = [fmtDate(start), fmtDate(end)]
   filters.page = 1
+  saveFilters()
   loadRecords()
   loadStat()
 }
@@ -428,6 +475,56 @@ const commonRemarks = {
   2: ['餐饮', '交通出行', '购物', '住房缴费', '医疗健康', '教育培训', '休闲娱乐']
 }
 
+const CUSTOM_REMARKS_KEY = 'stock_record_custom_remarks'
+const customRemarks = ref(loadCustomRemarks())
+
+function loadCustomRemarks() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOM_REMARKS_KEY) || '{}')
+    return {
+      1: Array.isArray(raw[1]) ? raw[1].filter((r) => typeof r === 'string' && r.trim()) : [],
+      2: Array.isArray(raw[2]) ? raw[2].filter((r) => typeof r === 'string' && r.trim()) : []
+    }
+  } catch (e) {
+    return { 1: [], 2: [] }
+  }
+}
+
+function saveCustomRemarks() {
+  try {
+    localStorage.setItem(CUSTOM_REMARKS_KEY, JSON.stringify(customRemarks.value))
+  } catch (e) {
+    ElMessage.error('常用备注保存失败，请检查浏览器存储权限')
+  }
+}
+
+function addCustomRemark() {
+  const text = (form.remark || '').trim()
+  if (!text) {
+    ElMessage.warning('请先在备注中输入要保存的内容')
+    return
+  }
+  if (text.length > 20) {
+    ElMessage.warning('常用备注不超过 20 个字')
+    return
+  }
+  const type = effectiveType.value
+  const exists = currentCommonRemarks.value.some((item) => item.text === text)
+  if (exists) {
+    ElMessage.warning('该备注已在常用列表中')
+    return
+  }
+  customRemarks.value[type] = [...customRemarks.value[type], text]
+  saveCustomRemarks()
+  ElMessage.success('已添加到常用备注')
+}
+
+function removeCustomRemark(text) {
+  const type = effectiveType.value
+  customRemarks.value[type] = customRemarks.value[type].filter((r) => r !== text)
+  saveCustomRemarks()
+}
+
 // 交易模式下收支类型由买卖方向决定
 const effectiveType = computed(() => {
   if (form.mode === 'trade') {
@@ -441,7 +538,14 @@ const filterCategories = computed(() =>
 )
 
 const formCategories = computed(() => categories.value.filter((c) => c.type === effectiveType.value))
-const currentCommonRemarks = computed(() => commonRemarks[effectiveType.value] || [])
+const currentCommonRemarks = computed(() => {
+  const type = effectiveType.value
+  const builtin = (commonRemarks[type] || []).map((text) => ({ text, custom: false }))
+  const custom = (customRemarks.value[type] || [])
+    .filter((text) => !(commonRemarks[type] || []).includes(text))
+    .map((text) => ({ text, custom: true }))
+  return [...builtin, ...custom]
+})
 
 const previewAmount = computed(() => {
   const turnover = Number(form.tradePrice || 0) * Number(form.quantity || 0)
@@ -548,6 +652,7 @@ async function loadStat() {
 
 function onSearch() {
   filters.page = 1
+  saveFilters()
   loadRecords()
   loadStat()
 }
@@ -559,12 +664,18 @@ function onReset() {
   filters.keyword = ''
   filters.page = 1
   activeQuick.value = ''
+  try {
+    localStorage.removeItem(FILTER_KEY)
+  } catch (e) {
+    // 忽略存储异常
+  }
   loadRecords()
   loadStat()
 }
 
 function onSizeChange() {
   filters.page = 1
+  saveFilters()
   loadRecords()
 }
 
@@ -578,6 +689,7 @@ function onSortChange({ prop, order }) {
     filters.sortOrder = order === 'ascending' ? 'asc' : 'desc'
   }
   filters.page = 1
+  saveFilters()
   loadRecords()
 }
 
