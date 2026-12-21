@@ -107,6 +107,11 @@
             :status="budgetProgressStatus"
             :show-text="false"
           />
+          <div class="budget-daily">
+            <span>本月剩余 {{ remainingDays }} 天</span>
+            <span v-if="!overBudget">日均可用 <b>{{ money(dailyAvailable) }}</b> 元</span>
+            <span v-else class="is-over">已超支，暂无可用额度</span>
+          </div>
           <el-alert
             v-if="overBudget"
             class="budget-alert"
@@ -296,6 +301,17 @@ const budgetUsage = computed(() => {
 const budgetProgressStatus = computed(() => {
   if (overBudget.value) return 'exception'
   return budgetUsage.value >= 80 ? 'warning' : 'success'
+})
+
+// 本月剩余天数（含今天）与日均可用预算
+const remainingDays = computed(() => {
+  const now = new Date()
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  return daysInMonth - now.getDate() + 1
+})
+const dailyAvailable = computed(() => {
+  if (!hasBudget.value || !hasMonthData.value || overBudget.value) return 0
+  return remainingBudget.value / remainingDays.value
 })
 
 function loadMonthlyBudget() {
@@ -685,6 +701,22 @@ onBeforeUnmount(() => {
 
 .budget-alert {
   margin-top: 16px;
+}
+
+.budget-daily {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.budget-daily b {
+  font-weight: 600;
+}
+
+.budget-daily .is-over {
+  color: var(--el-color-danger);
 }
 
 .budget-empty {
