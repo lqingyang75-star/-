@@ -118,6 +118,7 @@
             placeholder="备注或股票代码"
             clearable
             style="width: 160px"
+            @input="onKeywordInput"
             @keyup.enter="onSearch"
           />
         </el-form-item>
@@ -318,7 +319,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import {
@@ -651,11 +652,25 @@ async function loadStat() {
 }
 
 function onSearch() {
+  clearTimeout(keywordTimer)
   filters.page = 1
   saveFilters()
   loadRecords()
   loadStat()
 }
+
+// 关键字输入防抖 400ms 自动查询，避免每敲一个字就请求
+let keywordTimer = null
+function onKeywordInput() {
+  clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => {
+    onSearch()
+  }, 400)
+}
+
+onBeforeUnmount(() => {
+  clearTimeout(keywordTimer)
+})
 
 function onReset() {
   filters.type = null
