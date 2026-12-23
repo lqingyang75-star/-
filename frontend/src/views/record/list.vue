@@ -851,7 +851,7 @@ async function onExport(onlySelected) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = '收支记录.xlsx'
+    link.download = `收支记录_${today()}.xlsx`
     link.click()
     URL.revokeObjectURL(url)
     ElMessage.success('导出成功')

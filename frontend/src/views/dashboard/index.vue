@@ -249,6 +249,7 @@
       </el-form>
       <div class="budget-dialog-tip">预算仅保存在当前浏览器，不会上传或修改收支记录。</div>
       <template #footer>
+        <el-button v-if="hasBudget" type="danger" plain @click="clearBudget">清除预算</el-button>
         <el-button @click="budgetDialogVisible = false">取消</el-button>
         <el-button type="primary" @click="saveBudget">保存</el-button>
       </template>
@@ -259,7 +260,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { categoryPie, monthlyTrend, statRecords, weeklyBar } from '@/api/finance'
 import { listWatchlist } from '@/api/stock'
@@ -346,6 +347,24 @@ function saveBudget() {
     ElMessage.success('月度预算已保存')
   } catch (e) {
     ElMessage.error('预算保存失败，请检查浏览器存储权限')
+  }
+}
+
+async function clearBudget() {
+  try {
+    await ElMessageBox.confirm('清除后本月预算进度与日均额度将不再展示，确定清除吗？', '清除月度预算', {
+      type: 'warning'
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    localStorage.removeItem(BUDGET_KEY)
+    monthlyBudget.value = 0
+    budgetDialogVisible.value = false
+    ElMessage.success('已清除月度预算')
+  } catch (e) {
+    ElMessage.error('清除失败，请检查浏览器存储权限')
   }
 }
 
