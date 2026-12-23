@@ -133,6 +133,7 @@
     <el-card shadow="never">
       <div class="toolbar">
         <el-button v-permission="'fin:record:add'" type="primary" @click="openCreate">新增记录</el-button>
+        <el-button v-permission="'fin:record:add'" @click="openBatch">批量记账</el-button>
         <el-button v-permission="'fin:record:export'" :loading="exporting" @click="onExport(false)">
           导出 Excel
         </el-button>
@@ -313,6 +314,98 @@
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="onSubmit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量记账 -->
+    <el-dialog v-model="batchVisible" title="批量记账" width="900px" :close-on-click-modal="false">
+      <div class="batch-toolbar">
+        <span class="muted">逐行填写，保存时按行依次新增，仅支持普通收支</span>
+        <div>
+          <el-date-picker
+            v-model="batchDefaultDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="统一日期"
+            size="small"
+            style="width: 150px"
+          />
+          <el-button size="small" @click="applyBatchDate">应用到全部</el-button>
+          <el-button size="small" type="primary" plain @click="addBatchRow">添加一行</el-button>
+        </div>
+      </div>
+      <el-table :data="batchRows" border size="small" row-key="key" max-height="420">
+        <el-table-column label="#" type="index" width="46" />
+        <el-table-column label="类型" width="96">
+          <template #default="{ row }">
+            <el-select v-model="row.type" size="small" @change="onBatchTypeChange(row)">
+              <el-option label="收入" :value="1" />
+              <el-option label="支出" :value="2" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="金额" width="130">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.amount"
+              :min="0.01"
+              :precision="2"
+              :step="10"
+              :controls="false"
+              size="small"
+              style="width: 110px"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="分类" width="150">
+          <template #default="{ row }">
+            <el-select v-model="row.categoryId" size="small" placeholder="请选择" style="width: 130px">
+              <el-option
+                v-for="item in batchCategoriesOf(row)"
+                :key="item.id"
+                :label="item.name"
+                :value="item.id"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="日期" width="150">
+          <template #default="{ row }">
+            <el-date-picker
+              v-model="row.recordDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              size="small"
+              style="width: 135px"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="备注" min-width="150">
+          <template #default="{ row }">
+            <el-input v-model="row.remark" size="small" maxlength="255" placeholder="选填" />
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag v-if="row.status === 'ok'" type="success" size="small">成功</el-tag>
+            <el-tag v-else-if="row.status === 'fail'" type="danger" size="small">失败</el-tag>
+            <span v-else class="muted">待保存</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="70">
+          <template #default="{ $index }">
+            <el-button link type="danger" :disabled="batchRows.length === 1" @click="removeBatchRow($index)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <span class="batch-summary muted">{{ batchSummary }}</span>
+        <el-button :disabled="batchSubmitting" @click="batchVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchSubmitting" @click="onBatchSubmit">
+          保存 {{ batchRows.length }} 条
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -839,6 +932,133 @@ async function onBatchDelete() {
   await Promise.all([loadRecords(), loadStat(), loadMonthStat()])
 }
 
+// ---------- 批量记账 ----------
+const batchVisible = ref(false)
+const batchSubmitting = ref(false)
+const batchDefaultDate = ref(today())
+const batchRows = ref([])
+let batchKey = 0
+
+function newBatchRow() {
+  return {
+    key: ++batchKey,
+    type: 2,
+    amount: null,
+    categoryId: null,
+    recordDate: today(),
+    remark: '',
+    status: ''
+  }
+}
+
+function openBatch() {
+  if (!batchRows.value.length) {
+    batchRows.value = [newBatchRow(), newBatchRow()]
+  }
+  batchDefaultDate.value = today()
+  batchVisible.value = true
+}
+
+function addBatchRow() {
+  batchRows.value.push(newBatchRow())
+}
+
+function removeBatchRow(index) {
+  if (batchRows.value.length > 1) {
+    batchRows.value.splice(index, 1)
+  }
+}
+
+function batchCategoriesOf(row) {
+  return categories.value.filter((c) => c.type === row.type)
+}
+
+function onBatchTypeChange(row) {
+  if (!batchCategoriesOf(row).some((c) => c.id === row.categoryId)) {
+    row.categoryId = null
+  }
+}
+
+function applyBatchDate() {
+  if (!batchDefaultDate.value) {
+    ElMessage.warning('请先选择统一日期')
+    return
+  }
+  batchRows.value.forEach((row) => {
+    row.recordDate = batchDefaultDate.value
+  })
+}
+
+const batchSummary = computed(() => {
+  const total = batchRows.value.length
+  const ok = batchRows.value.filter((row) => row.status === 'ok').length
+  const fail = batchRows.value.filter((row) => row.status === 'fail').length
+  return `共 ${total} 行 · 成功 ${ok} · 失败 ${fail}`
+})
+
+function validateBatchRow(row, index) {
+  const no = index + 1
+  if (row.type !== 1 && row.type !== 2) return `第 ${no} 行：请选择类型`
+  const amount = Number(row.amount)
+  if (!Number.isFinite(amount) || amount <= 0) return `第 ${no} 行：请输入大于 0 的金额`
+  if (!row.categoryId) return `第 ${no} 行：请选择分类`
+  if (!row.recordDate) return `第 ${no} 行：请选择日期`
+  return ''
+}
+
+async function onBatchSubmit() {
+  if (batchSubmitting.value) return
+  const pendingRows = batchRows.value.filter((row) => row.status !== 'ok')
+  if (!pendingRows.length) {
+    ElMessage.warning('没有待保存的行')
+    return
+  }
+  for (let i = 0; i < batchRows.value.length; i += 1) {
+    const row = batchRows.value[i]
+    if (row.status === 'ok') continue
+    const error = validateBatchRow(row, i)
+    if (error) {
+      ElMessage.warning(error)
+      return
+    }
+  }
+
+  batchSubmitting.value = true
+  let okCount = 0
+  let failCount = 0
+  try {
+    for (const row of batchRows.value) {
+      if (row.status === 'ok') continue
+      try {
+        await createRecord({
+          type: row.type,
+          amount: Number(row.amount),
+          categoryId: row.categoryId,
+          recordDate: row.recordDate,
+          remark: row.remark || null
+        })
+        row.status = 'ok'
+        okCount += 1
+      } catch (e) {
+        row.status = 'fail'
+        failCount += 1
+      }
+    }
+    if (okCount) {
+      await Promise.all([loadRecords(), loadStat(), loadMonthStat()])
+    }
+    if (failCount) {
+      ElMessage.warning(`已保存 ${okCount} 条，${failCount} 条失败，可修正后重试`)
+    } else {
+      ElMessage.success(`已批量保存 ${okCount} 条`)
+      batchRows.value = [newBatchRow(), newBatchRow()]
+      batchVisible.value = false
+    }
+  } finally {
+    batchSubmitting.value = false
+  }
+}
+
 async function onExport(onlySelected) {
   if (exporting.value) return
   exporting.value = true
@@ -942,6 +1162,20 @@ onMounted(async () => {
 
 .toolbar {
   margin-bottom: 12px;
+}
+
+.batch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.batch-summary {
+  margin-right: auto;
+  font-size: 12px;
 }
 
 .pager {
