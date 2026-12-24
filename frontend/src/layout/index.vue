@@ -93,8 +93,8 @@ function onCommand(command) {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #6366f1 0%, #22d3ee 100%);
-  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.45);
+  background: #4f46e5;
+  box-shadow: none;
 }
 
 .menu {
@@ -121,9 +121,8 @@ function onCommand(command) {
 }
 
 .menu :deep(.el-menu-item.is-active) {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.95), rgba(139, 92, 246, 0.9));
+  background: #4f46e5;
   color: #fff;
-  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.35);
 }
 
 .menu :deep(.el-sub-menu .el-menu) {

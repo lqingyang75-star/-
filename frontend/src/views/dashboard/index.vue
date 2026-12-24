@@ -1,65 +1,71 @@
 <template>
   <div>
-    <el-card shadow="never" class="asset-card">
-      <template #header>
-        <div class="chart-header">
-          <span>资产总览</span>
-          <span class="asset-sub">现金结余 + 持仓市值（按当前行情）</span>
+    <el-row :gutter="16" class="stat-row">
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon is-blue"><el-icon><Wallet /></el-icon></div>
+          <div class="stat-body">
+            <div class="stat-title">总资产（元）</div>
+            <div class="stat-number">{{ money(asset.total) }}</div>
+            <div class="stat-footer">持仓 {{ asset.count }} 只</div>
+          </div>
         </div>
-      </template>
-      <el-row :gutter="16">
-        <el-col :span="6">
-          <div class="asset-item">
-            <div class="asset-label">总资产</div>
-            <div class="asset-value">{{ money(asset.total) }}</div>
+      </el-col>
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon is-green"><el-icon><Coin /></el-icon></div>
+          <div class="stat-body">
+            <div class="stat-title">现金结余（元）</div>
+            <div class="stat-number">{{ money(asset.cash) }}</div>
+            <div class="stat-footer">账户可用资金</div>
           </div>
-        </el-col>
-        <el-col :span="6">
-          <div class="asset-item">
-            <div class="asset-label">现金结余</div>
-            <div class="asset-value">{{ money(asset.cash) }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon is-indigo"><el-icon><TrendCharts /></el-icon></div>
+          <div class="stat-body">
+            <div class="stat-title">持仓市值（元）</div>
+            <div class="stat-number">{{ money(asset.marketValue) }}</div>
+            <div class="stat-footer">成本 {{ money(asset.cost) }}</div>
           </div>
-        </el-col>
-        <el-col :span="6">
-          <div class="asset-item">
-            <div class="asset-label">持仓市值</div>
-            <div class="asset-value">{{ money(asset.marketValue) }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon" :class="asset.profit >= 0 ? 'is-red' : 'is-green'">
+            <el-icon><Histogram /></el-icon>
           </div>
-        </el-col>
-        <el-col :span="6">
-          <div class="asset-item">
-            <div class="asset-label">持仓浮动盈亏</div>
-            <div class="asset-value" :class="asset.profit >= 0 ? 'up' : 'down'">
+          <div class="stat-body">
+            <div class="stat-title">浮动盈亏（元）</div>
+            <div class="stat-number" :class="asset.profit >= 0 ? 'text-up' : 'text-down'">
               {{ asset.profit > 0 && !store.amountHidden ? '+' : '' }}{{ money(asset.profit) }}
             </div>
-          </div>
-        </el-col>
-      </el-row>
-      <el-row :gutter="16" class="asset-extra-row">
-        <el-col :span="8">
-          <div class="asset-item">
-            <div class="asset-label">持仓只数</div>
-            <div class="asset-value">{{ asset.count }}</div>
-          </div>
-        </el-col>
-        <el-col :span="8">
-          <div class="asset-item">
-            <div class="asset-label">持仓成本</div>
-            <div class="asset-value">{{ money(asset.cost) }}</div>
-          </div>
-        </el-col>
-        <el-col :span="8">
-          <div class="asset-item">
-            <div class="asset-label">收益率</div>
-            <div class="asset-value" :class="asset.rate >= 0 ? 'up' : 'down'">
-              {{ asset.rate > 0 ? '+' : '' }}{{ asset.rate.toFixed(2) }}%
+            <div class="stat-footer">
+              <span :class="asset.rate >= 0 ? 'text-up' : 'text-down'">
+                {{ asset.rate > 0 ? '+' : '' }}{{ asset.rate.toFixed(2) }}%
+              </span>
+              <span>收益率</span>
             </div>
           </div>
-        </el-col>
-      </el-row>
-      <div v-if="asset.total > 0" ref="assetPieRef" v-loading="assetLoading" class="chart asset-pie" />
-      <el-empty v-if="!assetLoading && asset.total <= 0" description="暂无资产数据" :image-size="70" />
-    </el-card>
+        </div>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="16" class="row-gap">
+      <el-col :span="9">
+        <el-card shadow="never" class="pie-card">
+          <template #header>
+            <div class="chart-header">
+              <span>资产构成</span>
+              <span class="asset-sub">现金与持仓占比</span>
+            </div>
+          </template>
+          <div v-if="asset.total > 0" ref="assetPieRef" v-loading="assetLoading" class="chart asset-pie" />
+          <el-empty v-else description="暂无资产数据" :image-size="70" />
+        </el-card>
+      </el-col>
+      <el-col :span="15">
 
     <el-card shadow="never" class="budget-card">
       <template #header>
@@ -131,6 +137,8 @@
         </div>
       </div>
     </el-card>
+      </el-col>
+    </el-row>
 
     <el-card shadow="never" class="holdings-card">
       <template #header>
@@ -180,21 +188,21 @@
       </el-table>
     </el-card>
 
-    <el-row :gutter="16">
+    <el-row :gutter="16" class="row-gap">
       <el-col :span="8">
-        <el-card shadow="never">
+        <el-card shadow="never" class="info-card">
           <div class="stat-label">当前登录人</div>
           <div class="stat-value">{{ store.userInfo?.realName || store.userInfo?.username }}</div>
         </el-card>
       </el-col>
       <el-col :span="8">
-        <el-card shadow="never">
+        <el-card shadow="never" class="info-card">
           <div class="stat-label">拥有权限码</div>
           <div class="stat-value">{{ store.perms.length }}</div>
         </el-card>
       </el-col>
       <el-col :span="8">
-        <el-card shadow="never">
+        <el-card shadow="never" class="info-card">
           <div class="stat-label">可见菜单</div>
           <div class="stat-value">{{ menuCount }}</div>
         </el-card>
@@ -261,6 +269,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Coin, Histogram, TrendCharts, Wallet } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 import { categoryPie, monthlyTrend, statRecords, weeklyBar } from '@/api/finance'
 import { listWatchlist } from '@/api/stock'
@@ -642,29 +651,108 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.asset-card {
-  margin-bottom: 16px;
-  border: 1px solid #e2e6fb;
-  background: linear-gradient(135deg, #ffffff 0%, #f6f7ff 55%, #eef2ff 100%);
-}
-
 .asset-sub {
   font-size: 12px;
   color: #94a3b8;
 }
 
-.asset-item {
-  padding-left: 16px;
-  border-left: 1px solid #e2e8f0;
+/* ===== 资产指标卡 ===== */
+.stat-row {
+  margin-bottom: 16px;
 }
 
-.asset-extra-row {
-  margin-top: 20px;
+.stat-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  height: 100%;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #eef0f4;
+  border-radius: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.asset-card :deep(.el-col:first-child .asset-item) {
-  padding-left: 0;
-  border-left: none;
+.stat-card:hover {
+  border-color: #dfe3ea;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  border-radius: 8px;
+}
+
+.stat-icon.is-blue {
+  color: #1a73e8;
+  background: #e8f0fe;
+}
+
+.stat-icon.is-green {
+  color: #12a150;
+  background: #e7f6ec;
+}
+
+.stat-icon.is-indigo {
+  color: #4f46e5;
+  background: #ecebfd;
+}
+
+.stat-icon.is-red {
+  color: #e5484d;
+  background: #fdeaea;
+}
+
+.stat-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.stat-title {
+  font-size: 13px;
+  color: #8c8c8c;
+}
+
+.stat-number {
+  margin-top: 8px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #1f2430;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #8c8c8c;
+}
+
+.text-up {
+  color: #e5484d;
+}
+
+.text-down {
+  color: #12a150;
+}
+
+.row-gap {
+  margin-bottom: 16px;
+}
+
+.pie-card,
+.budget-card {
+  height: 100%;
+  margin-bottom: 0;
 }
 
 .asset-label {
@@ -691,10 +779,6 @@ onBeforeUnmount(() => {
 .asset-pie {
   height: 240px;
   margin-top: 8px;
-}
-
-.budget-card {
-  margin-bottom: 16px;
 }
 
 .budget-sub {
@@ -790,6 +874,7 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   font-size: 24px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .chart-card {

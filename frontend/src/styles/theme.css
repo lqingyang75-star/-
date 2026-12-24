@@ -5,7 +5,7 @@
   --brand-400: #6366f1;
   --brand-300: #8b5cf6;
   --brand-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-  --app-bg: #f6f7fb;
+  --app-bg: #f0f2f5;
   --app-surface: #ffffff;
   --app-border: #e8eaf2;
   --app-text: #1f2430;
@@ -35,10 +35,7 @@
 }
 
 body {
-  background:
-    radial-gradient(1100px 520px at 8% -12%, #eef2ff 0%, rgba(238, 242, 255, 0) 60%),
-    radial-gradient(900px 460px at 100% -6%, #eefaf7 0%, rgba(238, 250, 247, 0) 55%),
-    var(--app-bg);
+  background: var(--app-bg);
   color: var(--app-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -47,13 +44,13 @@ body {
 /* ---------- 卡片 ---------- */
 .el-card {
   border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-lg);
-  box-shadow: var(--app-shadow-sm) !important;
-  transition: box-shadow 0.2s ease;
+  border-radius: var(--app-radius-sm);
+  box-shadow: none !important;
+  transition: border-color 0.2s ease;
 }
 
 .el-card:hover {
-  box-shadow: var(--app-shadow-md) !important;
+  border-color: #dfe3ea;
 }
 
 .el-card__header {
@@ -74,22 +71,22 @@ body {
 }
 
 .el-button--primary {
-  background-image: var(--brand-gradient);
-  border-color: transparent;
-  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.26);
+  background-image: none;
+  border-color: var(--el-color-primary);
+  box-shadow: none;
 }
 
 .el-button--primary:hover,
 .el-button--primary:focus {
-  background-image: var(--brand-gradient);
-  filter: brightness(1.06);
-  border-color: transparent;
+  background-image: none;
+  border-color: var(--el-color-primary-dark-2);
+  filter: none;
 }
 
 .el-button--primary.is-disabled,
 .el-button--primary.is-disabled:hover {
-  background-image: var(--brand-gradient);
-  opacity: 0.55;
+  background-image: none;
+  opacity: 1;
   box-shadow: none;
 }
 
@@ -134,11 +131,11 @@ body {
 
 /* ---------- 表格 ---------- */
 .el-table {
-  --el-table-header-bg-color: #f8f9fd;
+  --el-table-header-bg-color: #fafafa;
   --el-table-header-text-color: #4b5563;
-  --el-table-row-hover-bg-color: #f5f6ff;
-  --el-table-border-color: #eef0f6;
-  border-radius: var(--app-radius-md);
+  --el-table-row-hover-bg-color: #fafafa;
+  --el-table-border-color: #f0f0f0;
+  border-radius: var(--app-radius-sm);
   font-size: 13px;
 }
 
@@ -157,8 +154,8 @@ body {
 
 /* ---------- 弹窗 ---------- */
 .el-dialog {
-  border-radius: var(--app-radius-lg);
-  box-shadow: 0 28px 70px rgba(16, 24, 40, 0.2);
+  border-radius: var(--app-radius-sm);
+  box-shadow: 0 12px 40px rgba(16, 24, 40, 0.16);
   overflow: hidden;
 }
 
@@ -202,7 +199,7 @@ body {
 }
 
 .el-pager li.is-active {
-  background: var(--brand-gradient);
+  background: var(--el-color-primary);
   color: #fff;
 }
 
