@@ -134,6 +134,7 @@
       <div class="toolbar">
         <el-button v-permission="'fin:record:add'" type="primary" @click="openCreate">新增记录</el-button>
         <el-button v-permission="'fin:record:add'" @click="openBatch">批量记账</el-button>
+        <el-button v-permission="'fin:record:add'" @click="openImport">导入 CSV</el-button>
         <el-button v-permission="'fin:record:export'" :loading="exporting" @click="onExport(false)">
           导出 Excel
         </el-button>
@@ -406,6 +407,77 @@
         <el-button :disabled="batchSubmitting" @click="batchVisible = false">取消</el-button>
         <el-button type="primary" :loading="batchSubmitting" @click="onBatchSubmit">
           保存 {{ batchRows.length }} 条
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- CSV 导入 -->
+    <el-dialog v-model="importVisible" title="导入收支记录" width="880px" :close-on-click-modal="false">
+      <div class="import-toolbar">
+        <div>
+          <input
+            ref="importFileRef"
+            type="file"
+            accept=".csv,text/csv"
+            class="import-file"
+            @change="onImportFileChange"
+          />
+          <el-button size="small" type="primary" plain @click="pickImportFile">选择 CSV 文件</el-button>
+          <el-button size="small" @click="downloadTemplate">下载模板</el-button>
+          <el-button v-if="importRows.length" size="small" :disabled="importing" @click="resetImport">
+            重新选择
+          </el-button>
+        </div>
+        <span class="muted">列顺序：日期, 类型, 分类, 金额, 备注（UTF-8 编码）</span>
+      </div>
+
+      <el-table v-if="importRows.length" v-loading="importing" :data="importRows" border size="small" max-height="360">
+        <el-table-column label="行号" width="66">
+          <template #default="{ row }">{{ row.line }}</template>
+        </el-table-column>
+        <el-table-column prop="recordDate" label="日期" width="110" />
+        <el-table-column label="类型" width="76">
+          <template #default="{ row }">
+            <el-tag v-if="row.type === 1" type="success" size="small">收入</el-tag>
+            <el-tag v-else-if="row.type === 2" type="danger" size="small">支出</el-tag>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="categoryName" label="分类" width="110" />
+        <el-table-column label="金额" width="110" align="right">
+          <template #default="{ row }">
+            {{ row.amount === null || row.amount === undefined ? '—' : formatNumber(row.amount) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip />
+        <el-table-column label="校验 / 状态" min-width="170">
+          <template #default="{ row }">
+            <el-tag v-if="row.status === 'ok'" type="success" size="small">已导入</el-tag>
+            <el-tag v-else-if="row.status === 'fail'" type="danger" size="small">导入失败</el-tag>
+            <span v-else-if="row.error" class="import-error">{{ row.error }}</span>
+            <el-tag v-else type="info" size="small">可导入</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-else description="请选择要导入的 CSV 文件" :image-size="60" />
+
+      <div v-if="importRows.length" class="import-summary">
+        <span>
+          共 {{ importRows.length }} 行，可导入 {{ importValidCount }} 行，异常
+          {{ importRows.length - importValidCount }} 行
+        </span>
+        <el-progress v-if="importing" :percentage="importProgress" :stroke-width="6" style="width: 200px" />
+      </div>
+
+      <template #footer>
+        <el-button :disabled="importing" @click="importVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="importing"
+          :disabled="!importValidCount"
+          @click="onImportSubmit"
+        >
+          导入 {{ importValidCount }} 条
         </el-button>
       </template>
     </el-dialog>
@@ -1067,6 +1139,218 @@ async function onBatchSubmit() {
   }
 }
 
+// ---------- CSV 导入 ----------
+const importVisible = ref(false)
+const importing = ref(false)
+const importProgress = ref(0)
+const importRows = ref([])
+const importFileRef = ref(null)
+
+function openImport() {
+  resetImport()
+  importVisible.value = true
+}
+
+function pickImportFile() {
+  importFileRef.value?.click()
+}
+
+function resetImport() {
+  importRows.value = []
+  importProgress.value = 0
+  if (importFileRef.value) {
+    importFileRef.value.value = ''
+  }
+}
+
+function downloadTemplate() {
+  const content = '\ufeff日期,类型,分类,金额,备注\n'
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = '收支导入模板.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+// 简易 CSV 解析：支持双引号包裹、字段内逗号与换行
+function parseCsv(text) {
+  const rows = []
+  let row = []
+  let field = ''
+  let inQuotes = false
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"'
+          i += 1
+        } else {
+          inQuotes = false
+        }
+      } else {
+        field += ch
+      }
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = true
+    } else if (ch === ',') {
+      row.push(field)
+      field = ''
+    } else if (ch === '\n') {
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+    } else if (ch !== '\r') {
+      field += ch
+    }
+  }
+  if (field !== '' || row.length) {
+    row.push(field)
+    rows.push(row)
+  }
+  return rows.filter((cells) => cells.some((cell) => String(cell).trim() !== ''))
+}
+
+function normalizeImportDate(raw) {
+  const text = String(raw || '')
+    .trim()
+    .replace(/[/.]/g, '-')
+  const matched = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (!matched) return ''
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return ''
+  }
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function normalizeImportType(raw) {
+  const text = String(raw || '').trim()
+  if (text === '收入' || text === '1') return 1
+  if (text === '支出' || text === '2') return 2
+  return 0
+}
+
+function buildImportRow(cells, line) {
+  const values = cells.map((cell) => String(cell ?? '').trim())
+  const recordDate = normalizeImportDate(values[0])
+  const type = normalizeImportType(values[1])
+  const categoryName = values[2]
+  const amount = Number(values[3])
+  const remark = values[4] || ''
+  const category = categories.value.find((item) => item.type === type && item.name === categoryName)
+  const errors = []
+  if (!recordDate) errors.push('日期格式应为 YYYY-MM-DD')
+  if (!type) errors.push('类型仅支持 收入/支出')
+  if (!categoryName) errors.push('分类不能为空')
+  else if (type && !category) errors.push(`分类「${categoryName}」不存在`)
+  if (!Number.isFinite(amount) || amount <= 0) errors.push('金额需大于 0')
+  else if (amount > 999999999.99) errors.push('金额超出范围')
+  return {
+    line,
+    recordDate: recordDate || values[0],
+    type,
+    categoryId: category ? category.id : null,
+    categoryName,
+    amount: Number.isFinite(amount) && amount > 0 ? Number(amount.toFixed(2)) : null,
+    remark,
+    error: errors.join('；'),
+    status: ''
+  }
+}
+
+async function onImportFileChange(event) {
+  const file = event.target.files && event.target.files[0]
+  if (!file) return
+  if (!/\.csv$/i.test(file.name)) {
+    ElMessage.warning('请选择 .csv 文件')
+    resetImport()
+    return
+  }
+  let text = ''
+  try {
+    text = await file.text()
+  } catch (e) {
+    ElMessage.error('文件读取失败，请重试')
+    resetImport()
+    return
+  }
+  const matrix = parseCsv(text.replace(/^\ufeff/, ''))
+  if (!matrix.length) {
+    ElMessage.warning('文件内容为空')
+    resetImport()
+    return
+  }
+  const firstRow = matrix[0].map((cell) => String(cell).trim())
+  const hasHeader = firstRow.some((cell) => cell.includes('日期'))
+  const dataRows = hasHeader ? matrix.slice(1) : matrix
+  if (!dataRows.length) {
+    ElMessage.warning('未找到可导入的数据行')
+    resetImport()
+    return
+  }
+  const offset = hasHeader ? 2 : 1
+  importRows.value = dataRows.map((cells, index) => buildImportRow(cells, index + offset))
+  const validCount = importRows.value.filter((row) => !row.error).length
+  ElMessage.success(`解析完成，可导入 ${validCount} 行`)
+}
+
+const importValidCount = computed(
+  () => importRows.value.filter((row) => !row.error && row.status !== 'ok').length
+)
+
+async function onImportSubmit() {
+  if (importing.value) return
+  const targets = importRows.value.filter((row) => !row.error && row.status !== 'ok')
+  if (!targets.length) {
+    ElMessage.warning('没有可导入的行')
+    return
+  }
+  importing.value = true
+  importProgress.value = 0
+  let okCount = 0
+  let failCount = 0
+  try {
+    for (let i = 0; i < targets.length; i += 1) {
+      const row = targets[i]
+      try {
+        await createRecord({
+          type: row.type,
+          amount: row.amount,
+          categoryId: row.categoryId,
+          recordDate: row.recordDate,
+          remark: row.remark || null
+        })
+        row.status = 'ok'
+        okCount += 1
+      } catch (e) {
+        row.status = 'fail'
+        failCount += 1
+      }
+      importProgress.value = Math.round(((i + 1) / targets.length) * 100)
+    }
+    if (okCount) {
+      await Promise.all([loadRecords(), loadStat(), loadMonthStat()])
+    }
+    if (failCount) {
+      ElMessage.warning(`导入完成：成功 ${okCount} 条，失败 ${failCount} 条`)
+    } else {
+      ElMessage.success(`已导入 ${okCount} 条记录`)
+      importVisible.value = false
+    }
+  } finally {
+    importing.value = false
+  }
+}
+
 async function onExport(onlySelected) {
   if (exporting.value) return
   exporting.value = true
@@ -1184,6 +1468,33 @@ onMounted(async () => {
 .batch-summary {
   margin-right: auto;
   font-size: 12px;
+}
+
+.import-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.import-file {
+  display: none;
+}
+
+.import-error {
+  font-size: 12px;
+  color: var(--el-color-danger);
+}
+
+.import-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
 }
 
 .pager {
