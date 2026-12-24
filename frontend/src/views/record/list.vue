@@ -392,8 +392,9 @@
             <span v-else class="muted">待保存</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="70">
+        <el-table-column label="操作" width="110">
           <template #default="{ $index }">
+            <el-button link type="primary" @click="copyBatchRow($index)">复制</el-button>
             <el-button link type="danger" :disabled="batchRows.length === 1" @click="removeBatchRow($index)">
               删除
             </el-button>
@@ -967,6 +968,13 @@ function removeBatchRow(index) {
   if (batchRows.value.length > 1) {
     batchRows.value.splice(index, 1)
   }
+}
+
+// 复制指定行到其下方，状态重置为待保存
+function copyBatchRow(index) {
+  const source = batchRows.value[index]
+  if (!source) return
+  batchRows.value.splice(index + 1, 0, { ...source, key: ++batchKey, status: '' })
 }
 
 function batchCategoriesOf(row) {
