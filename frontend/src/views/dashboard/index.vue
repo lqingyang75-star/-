@@ -644,8 +644,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .asset-card {
   margin-bottom: 16px;
-  border: none;
-  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+  border: 1px solid #e2e6fb;
+  background: linear-gradient(135deg, #ffffff 0%, #f6f7ff 55%, #eef2ff 100%);
 }
 
 .asset-sub {
