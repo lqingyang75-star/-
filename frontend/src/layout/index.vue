@@ -68,60 +68,57 @@ function onCommand(command) {
 }
 
 .aside {
-  background: linear-gradient(180deg, #111827 0%, #1a2231 60%, #16202e 100%);
+  background: #001529;
   display: flex;
   flex-direction: column;
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05);
 }
 
 .logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 64px;
+  height: 56px;
   padding: 0 20px;
   color: #fff;
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .logo::before {
   content: '';
   flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: #4f46e5;
-  box-shadow: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--brand-500);
 }
 
 .menu {
   flex: 1;
-  padding: 12px;
+  padding: 8px;
   border-right: none;
   background: transparent;
 }
 
 .menu :deep(.el-menu-item),
 .menu :deep(.el-sub-menu__title) {
-  height: 44px;
-  line-height: 44px;
-  margin-bottom: 4px;
-  border-radius: 10px;
-  color: #c3cad9;
+  height: 40px;
+  line-height: 40px;
+  margin-bottom: 2px;
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.65);
   transition: background 0.18s ease, color 0.18s ease;
 }
 
 .menu :deep(.el-menu-item:hover),
 .menu :deep(.el-sub-menu__title:hover) {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.08);
   color: #fff;
 }
 
 .menu :deep(.el-menu-item.is-active) {
-  background: #4f46e5;
+  background: var(--brand-500);
   color: #fff;
 }
 
@@ -141,24 +138,22 @@ function onCommand(command) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 64px;
+  height: 56px;
   padding: 0 24px;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--app-border);
+  background: #fff;
+  border-bottom: 1px solid #f0f0f0;
 }
 
 .page-title {
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: 0.2px;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--app-text);
 }
 
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .privacy-toggle {
@@ -168,21 +163,19 @@ function onCommand(command) {
 
 .user {
   cursor: pointer;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: #f1f2ff;
-  color: var(--brand-500);
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--app-text);
   font-size: 13px;
-  font-weight: 500;
   transition: background 0.18s ease;
 }
 
 .user:hover {
-  background: #e7e8ff;
+  background: #f5f7fa;
 }
 
 .main {
-  padding: 20px 24px 32px;
+  padding: 16px 24px 24px;
   background: transparent;
   overflow: auto;
 }

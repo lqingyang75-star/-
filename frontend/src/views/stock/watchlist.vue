@@ -599,8 +599,6 @@ onMounted(load)
 /* 持仓汇总 */
 .pos-summary-card {
   margin-bottom: 16px;
-  border: none;
-  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
 }
 
 .pos-summary-card :deep(.el-card__body) {
@@ -665,9 +663,9 @@ onMounted(load)
   justify-content: space-between;
   padding: 12px 16px;
   margin-bottom: 18px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+  border-radius: var(--app-radius-sm);
+  border: 1px solid var(--app-border);
+  background: #fafafa;
 }
 
 .pos-price-label {

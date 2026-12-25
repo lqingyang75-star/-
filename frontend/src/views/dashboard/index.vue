@@ -23,7 +23,7 @@
       </el-col>
       <el-col :span="6">
         <div class="stat-card">
-          <div class="stat-icon is-indigo"><el-icon><TrendCharts /></el-icon></div>
+          <div class="stat-icon is-orange"><el-icon><TrendCharts /></el-icon></div>
           <div class="stat-body">
             <div class="stat-title">持仓市值（元）</div>
             <div class="stat-number">{{ money(asset.marketValue) }}</div>
@@ -653,7 +653,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .asset-sub {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--app-text-muted);
 }
 
 /* ===== 资产指标卡 ===== */
@@ -668,14 +668,8 @@ onBeforeUnmount(() => {
   height: 100%;
   padding: 20px;
   background: #fff;
-  border: 1px solid #eef0f4;
-  border-radius: 8px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.stat-card:hover {
-  border-color: #dfe3ea;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
 }
 
 .stat-icon {
@@ -686,27 +680,27 @@ onBeforeUnmount(() => {
   width: 44px;
   height: 44px;
   font-size: 22px;
-  border-radius: 8px;
+  border-radius: var(--app-radius-md);
 }
 
 .stat-icon.is-blue {
-  color: #1a73e8;
-  background: #e8f0fe;
+  color: var(--brand-500);
+  background: #e6f4ff;
 }
 
 .stat-icon.is-green {
-  color: #12a150;
-  background: #e7f6ec;
+  color: #52c41a;
+  background: #f6ffed;
 }
 
-.stat-icon.is-indigo {
-  color: #4f46e5;
-  background: #ecebfd;
+.stat-icon.is-orange {
+  color: #fa8c16;
+  background: #fff7e6;
 }
 
 .stat-icon.is-red {
-  color: #e5484d;
-  background: #fdeaea;
+  color: #f56c6c;
+  background: #fef0f0;
 }
 
 .stat-body {
@@ -716,7 +710,7 @@ onBeforeUnmount(() => {
 
 .stat-title {
   font-size: 13px;
-  color: #8c8c8c;
+  color: var(--app-text-muted);
 }
 
 .stat-number {
@@ -724,7 +718,7 @@ onBeforeUnmount(() => {
   font-size: 24px;
   font-weight: 600;
   line-height: 1.2;
-  color: #1f2430;
+  color: var(--app-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -734,7 +728,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   margin-top: 8px;
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--app-text-muted);
 }
 
 .text-up {
@@ -757,14 +751,14 @@ onBeforeUnmount(() => {
 
 .asset-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--app-text-muted);
 }
 
 .asset-value {
   margin-top: 6px;
   font-size: 22px;
-  font-weight: 700;
-  color: #1f2937;
+  font-weight: 600;
+  color: var(--app-text);
   font-variant-numeric: tabular-nums;
 }
 

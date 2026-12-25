@@ -1,6 +1,6 @@
 <template>
   <div class="login-page">
-    <el-card class="login-card" shadow="always">
+    <el-card class="login-card" shadow="never">
       <h2>个人投资记账系统</h2>
       <p class="sub">RBAC 权限管理 · 收支与交易记账</p>
 
@@ -119,81 +119,41 @@ async function onSubmit() {
 
 <style scoped>
 .login-page {
-  position: relative;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  background:
-    radial-gradient(900px 620px at 12% 18%, rgba(99, 102, 241, 0.55) 0%, transparent 60%),
-    radial-gradient(820px 560px at 88% 82%, rgba(14, 116, 144, 0.5) 0%, transparent 58%),
-    linear-gradient(160deg, #0b1220 0%, #111a2c 55%, #0d1524 100%);
-}
-
-.login-page::before,
-.login-page::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.login-page::before {
-  width: 320px;
-  height: 320px;
-  top: -80px;
-  right: 12%;
-  background: #6366f1;
-}
-
-.login-page::after {
-  width: 280px;
-  height: 280px;
-  bottom: -70px;
-  left: 10%;
-  background: #22d3ee;
+  background: var(--app-bg, #f0f2f5);
 }
 
 .login-card {
-  position: relative;
-  z-index: 1;
   width: 400px;
-  padding: 16px 20px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.5);
+  padding: 8px 16px;
+  border: 1px solid var(--app-border, #e5e6eb);
+  border-radius: var(--app-radius-md, 6px);
+  background: #fff;
 }
 
 h2 {
-  margin: 10px 0 6px;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
+  margin: 8px 0 6px;
+  font-size: 20px;
+  font-weight: 600;
   text-align: center;
-  background: linear-gradient(135deg, #4f46e5, #0e7490);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--app-text, #303133);
 }
 
 .sub {
-  margin: 0 0 26px;
+  margin: 0 0 24px;
   font-size: 13px;
-  color: var(--app-text-muted);
+  color: var(--app-text-muted, #909399);
   text-align: center;
-  letter-spacing: 0.2px;
 }
 
 .submit {
   width: 100%;
-  height: 44px;
+  height: 40px;
   margin-top: 4px;
-  font-size: 15px;
-  letter-spacing: 2px;
+  font-size: 14px;
 }
 
 .hint {
@@ -217,10 +177,10 @@ h2 {
   width: 108px;
   height: 40px;
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: var(--app-radius-sm);
   cursor: pointer;
   object-fit: cover;
-  background: #f8f9fd;
+  background: #f5f7fa;
 }
 
 .captcha-placeholder {
